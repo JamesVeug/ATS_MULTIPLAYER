@@ -1,6 +1,6 @@
 # CLAUDE.md
 
-Multiplayer for *Against the Storm*: a BepInEx 5 plugin (`ATS_Multiplayer.dll`, GUID `ATS.Multiplayer`, name `Multiplayer`) on this repository's transports and network framework. A separate mod from the Tales of the Shire one, with its own solution; it will move to its own repository once the shared network code has one (`docs/BACKLOG.md`, S-01). The goal (the user, 2026-11-28): **one settlement that every player acts on; the world map is shown to every player and controlled by the host** (voting on it is a possible later update).
+Multiplayer for *Against the Storm*: a BepInEx 5 plugin (`ATS_Multiplayer.dll`, GUID `ATS.Multiplayer`, name `Multiplayer`). Its own repository since 2026-11-30 (it began as a folder of the Tales of the Shire mod's repository, `C:\GitProjects\TOTS_Multiplayer`), on the network code it shares with that mod: the `UnityRealtimeNetworkService` submodule. The goal (the user, 2026-11-28): **one settlement that every player acts on; the world map is shown to every player and controlled by the host** (voting on it is a possible later update).
 
 Where it stands (2026-11-30): two players in one session both see the host's world map. Nothing of a settlement is shared yet. `docs/TEST-RUNS.md` has what has been seen in the running game.
 
@@ -9,30 +9,34 @@ Where it stands (2026-11-30): two players in one session both see the host's wor
 ## Build
 
 ```
-dotnet build ATS_Multiplayer\ATS_Multiplayer\ATS_Multiplayer.csproj                       # compile, no deploy
-dotnet build ATS_Multiplayer\ATS_Multiplayer\ATS_Multiplayer.csproj -p:DeployToGame=true  # also copy the plugin and its DLLs into the mod manager's profile
-dotnet build ATS_Multiplayer\ATS_Multiplayer.sln                                          # the plugin and the three shared projects
+git submodule update --init                                               # after a clone: the shared network code
+dotnet build ATS_Multiplayer\ATS_Multiplayer.csproj                       # compile, no deploy
+dotnet build ATS_Multiplayer\ATS_Multiplayer.csproj -p:DeployToGame=true  # also copy the plugin and its DLLs into the mod manager's profile
+dotnet build ATS_Multiplayer.sln                                          # the plugin and the three shared projects
 ```
 
-- The game's assemblies come from `$(ATSPath)\Against the Storm_Data\Managed\`; the deploy goes to `$(ATSProfilePath)\BepInEx\plugins\ATS_Multiplayer\` (the mods live in a mod manager's profile, not the game folder). Both have defaults in `ATS_Multiplayer\Directory.Build.props`; a git-ignored `Directory.Path.props` beside it overrides them.
+- The game's assemblies come from `$(ATSPath)\Against the Storm_Data\Managed\`; the deploy goes to `$(ATSProfilePath)\BepInEx\plugins\ATS_Multiplayer\` (the mods live in a mod manager's profile, not the game folder). Both have defaults in `Directory.Build.props`; a git-ignored `Directory.Path.props` beside it overrides them.
 - `Assembly-CSharp.dll` is referenced with `Publicize="true"`. The plugin is `net48`, `LangVersion=latest`.
-- The shared projects (`..\RealtimeService`, `..\HostRelayLayer`, `..\DirectServiceLayer`) take their paths from the repository root's `Directory.Build.props`: they compile against the Tales of the Shire game's `UniTask.dll`, so building this mod needs that game installed too until S-01. They are **C# 7.3**.
+- `Directory.Build.props` also sets `GameManaged` and `UnityModulesVersion`: the submodule's projects read them (its `Game.props`) and so compile against this game's `UniTask.dll` and Unity version. Only this game needs to be installed.
 - A deploy needs the game quit (the DLL is locked while it runs). The deploy puts the mod into the player's own mod manager profile: it does nothing there until a session is hosted or joined.
 - No tests. Verification means two copies of the game (below). Say plainly when a change is compiled but not run.
 - The plugin's version is `<Version>` in the csproj (`Plugin.PLUGIN_VERSION`). Two games in a session must run the same mod version and game version (`SessionSyncService.LocalBuild`).
 
-## Shared code
+## Shared code: the `UnityRealtimeNetworkService` submodule
+
+A repository of its own (`C:\GitProjects\UnityRealtimeNetworkService`, github.com/JamesVeug/UnityRealtimeNetworkService), carried here and by the Tales of the Shire mod as a git submodule. Its `README.md` says what is in it and its rules; in short:
 
 | What | Where | How this mod uses it |
 |---|---|---|
-| Transport contracts (`IRealtimeLayer`, `Packet`, `PacketCodes`, `Result`...) | `..\RealtimeService` | Project reference |
-| The host-relay protocol and the Direct transport (UDP, LiteNetLib) | `..\HostRelayLayer`, `..\DirectServiceLayer` | Project references |
-| The network framework (`RealtimeManager`, `RealtimeConnectionController`, `PlayerManager`, `RoomManager`, `NetworkEventDispatcher`, `ANetworkService`, `SnapshotTransfer`, the generic network events) | `..\TOTS_Multiplayer\Example\` | Its game-free files are **compiled into this plugin by link** (`<Compile Include="$(Framework)\...">` in the csproj) |
+| Transport contracts (`IRealtimeLayer`, `Packet`, `PacketCodes`, `Result`...) | `UnityRealtimeNetworkService\RealtimeService` | Project reference |
+| The host-relay protocol and the Direct transport (UDP, LiteNetLib) | `...\HostRelayLayer`, `...\DirectServiceLayer` | Project references |
+| The network framework (`RealtimeManager`, `RealtimeConnectionController`, `PlayerManager`, `RoomManager`, `NetworkEventDispatcher`, `ANetworkService`, `SnapshotTransfer`, the generic network events) | `...\Framework` | Source, compiled into this plugin (`Framework.props`, imported by the csproj) |
 
-- Never add a linked file that names a game, and change a linked file with both mods in mind: build both (`dotnet build TOTS_Multiplayer\TOTS_Multiplayer.csproj -t:Compile` from the root).
-- **The two games ship different versions of UniTask.** Shared code compiled against one must only call what both have with the same signature: `UniTask.Delay`'s parameters differ (a `MissingMethodException` in this game, 2026-11-30: `HostRelayService.WaitWhile` now uses `UniTask.Yield`). The linked framework files are compiled against this game's, so they are safe; the three projects are not.
+- **A change inside the submodule is a change to both mods.** It knows no game: never add this game's types there. Commit in the submodule first, then commit the submodule's new commit here; the other mod takes it when its own submodule is moved forward, and must be built and run then.
+- Until the repositories are on GitHub the submodule's `origin` is the local repository `C:\GitProjects\UnityRealtimeNetworkService` (`.gitmodules` already names the GitHub address); a push from the submodule goes there.
+- **The two games ship different versions of UniTask.** The submodule's projects are compiled once per game, so a call one game's version lacks is a compile error in that game's mod: build both mods after a change there. (When they were compiled for the other game only, such a call failed at run time here: `UniTask.Delay`, a `MissingMethodException`, 2026-11-30.)
 - The shared enums name the other mod's packets and services. This mod's own are values of the same enums from 150 (packets) and 100 (services): `AtsPackets.cs`.
-- The root `CLAUDE.md` describes the framework (packet pipeline, sequencing, the join handshake's rule). `SessionSyncService` is this mod's handshake, the same steps as the other mod's `SyncPacketService`.
+- The Tales of the Shire mod's `CLAUDE.md` (Architecture) describes the framework: the packet pipeline, sequencing, the join handshake's rule. `SessionSyncService` is this mod's handshake, the same steps as that mod's `SyncPacketService`.
 
 ## Game code
 
@@ -49,7 +53,7 @@ The game's code (ILSpy output, game 1.11.5R) is in the harness's repository: `C:
 
 ## Testing a change
 
-Two copies of the game on one machine, driven through the ATS_MCP harness (`C:\GitProjects\ATS_MCP`; read its `CLAUDE.md` first). `source ATS_Multiplayer/scripts/dev.sh` (Git Bash; its header lists the helpers):
+Two copies of the game on one machine, driven through the ATS_MCP harness (`C:\GitProjects\ATS_MCP`; read its `CLAUDE.md` first). `source scripts/dev.sh` (Git Bash; its header lists the helpers):
 
 ```
 mp_start                                       # quit both, build + deploy, host copy on the world map, guest copy at the menu

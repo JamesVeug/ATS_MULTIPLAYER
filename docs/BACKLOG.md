@@ -46,6 +46,7 @@ These facts decide the design; the items below refer to them.
 ## Done
 
 - [x] **M-01 Two players in one session, both on the host's world map.** Done 2026-11-30 (TEST-RUNS).
+- [x] **The mod in its own repository**, on the shared network code as a submodule (`UnityRealtimeNetworkService`, cut from the Tales of the Shire mod's repository with its history). Done 2026-11-30: built from here, deployed and run with two copies (TEST-RUNS).
 
 ## 1. The door: the menu and who may join
 
@@ -138,7 +139,7 @@ Last, because the join cannot be checked here (one computer has one Steam accoun
 
 ## After the milestone
 
-- **S-01 A repository for the shared network code** (the user's decision, 2026-11-28): `RealtimeService`, `HostRelayLayer`, `DirectServiceLayer`, the Steam layer of N-01 and the framework's game-free files (now compiled into this plugin by link from `TOTS_Multiplayer\Example\`) move to a repository both mods use as a git submodule; this mod then moves to its own. With it: a place for each game's own packet codes and service types (now values of the other mod's enums, `AtsPackets.cs`), the Direct transport's connection key per game, and each game's own `UniTask.dll` to compile against.
+- **S-01 The shared network code's own places for each game.** The repository itself exists since 2026-11-30 (`UnityRealtimeNetworkService`, a submodule here; this mod has its own repository too). Still open in it: each game's own packet codes and service types (now values of the other mod's enums, `AtsPackets.cs`), the Direct transport's connection key per game (now the other mod's name for both), and where a Steam layer on Steamworks.NET lives (N-01: here, or in the shared repository if another game can use it).
 - The special buildings shared (see Assumptions), the wildcard pick voted, votes on the world map (the user named it as a later update, 2026-11-28).
 - Action notices ("Guest placed a Woodcutters' Camp") and chat.
 - A public list of open sessions.

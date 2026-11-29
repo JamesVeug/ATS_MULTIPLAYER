@@ -1,0 +1,12 @@
+# Build output
+bin/
+obj/
+
+# IDE and per-user files
+.vs/
+.idea/
+*.user
+*.suo
+
+# Per-machine paths (Directory.Build.props)
+Directory.Path.props

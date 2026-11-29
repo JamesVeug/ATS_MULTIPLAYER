@@ -1,0 +1,3 @@
+[submodule "UnityRealtimeNetworkService"]
+	path = UnityRealtimeNetworkService
+	url = https://github.com/JamesVeug/UnityRealtimeNetworkService.git

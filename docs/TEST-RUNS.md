@@ -2,6 +2,12 @@
 
 What has been seen working in the running game, newest first. Two copies on one machine through the ATS_MCP harness unless a run says otherwise (`CLAUDE.md`, Testing a change).
 
+## 2026-11-30: built from its own repository
+
+The mod moved to its own repository with the shared network code as a submodule (`UnityRealtimeNetworkService`), whose three projects are now compiled against this game's UniTask and Unity version, not the other game's. Built and deployed from here, then two copies as before (host on `MCP Test Tutorial`, guest on `MCP Test 2`): hosted, joined (the same world hash on both, `f2c4d37de8e80d2c`), the host's world sent again after a save and loaded, a guest's save refused, the host closed the session and the guest was back on its own profile.
+
+Found on the way: the first try failed with "Could not open port 7777": another game on this computer (a Tales of the Shire copy hosting over the same Direct transport) held the port. The check ran on port 7790 (`mp_host configure '{"port":7790}'`).
+
 ## 2026-11-30: two players on the host's world map (M-01)
 
 Game 1.11.5R, mod 0.1.0, Direct transport on one machine. Host: the harness's instance 2 on `MCP Test Tutorial` (level 3, year 4 of a cycle, the town Harness Win). Guest: instance 3 on `MCP Test 2` (a new profile: level 1, year 0, no town). Each copy ran the API, ATS_Control and this mod only.
