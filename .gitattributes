@@ -1,0 +1,2 @@
+# Shell scripts are sourced in Git Bash: a CRLF checkout would break them
+*.sh text eol=lf
