@@ -1,0 +1,18 @@
+using RealtimeService;
+using RealtimeService.Scenes;
+
+namespace ATS_Multiplayer;
+
+/// <summary>
+/// This mod's packet codes and service types. The shared enums (<see cref="PacketCodes"/>, <see cref="ANetworkService.ServiceTypes"/>)
+/// name the Tales of the Shire mod's from 60 up; this game's start at 150 and 100, as values of the same enums, until the
+/// shared code has a place for each game's own (docs/BACKLOG.md, S-01). The join handshake's codes are the shared ones.
+/// </summary>
+internal static class AtsPackets
+{
+    /// <summary>The host's world changed (its saves were written): every guest reads the host's world again.</summary>
+    public const PacketCodes WorldChanged = (PacketCodes)150;
+
+    /// <summary>The service that carries the host's profile (progress and world map) to a guest.</summary>
+    public const ANetworkService.ServiceTypes WorldSyncService = (ANetworkService.ServiceTypes)100;
+}

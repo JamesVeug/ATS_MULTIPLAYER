@@ -1,0 +1,103 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+    <!-- Multiplayer for Against the Storm: a BepInEx 5 plugin on this repository's realtime layers and network framework.
+         Compile only:      dotnet build ATS_Multiplayer\ATS_Multiplayer\ATS_Multiplayer.csproj
+         Build and deploy:  dotnet build ATS_Multiplayer\ATS_Multiplayer\ATS_Multiplayer.csproj -p:DeployToGame=true -->
+
+    <PropertyGroup>
+        <TargetFramework>net48</TargetFramework>
+        <LangVersion>latest</LangVersion>
+        <AssemblyName>ATS_Multiplayer</AssemblyName>
+        <RootNamespace>ATS_Multiplayer</RootNamespace>
+        <Description>Multiplayer for Against the Storm</Description>
+        <Version>0.1.0</Version>
+        <ImplicitUsings>disable</ImplicitUsings>
+        <Nullable>disable</Nullable>
+        <!-- The publicizer's IgnoresAccessChecksToAttribute also exists in MonoMod.Utils; the duplicate is harmless -->
+        <NoWarn>$(NoWarn);CS0436</NoWarn>
+        <DefineConstants>$(DefineConstants);UNITY_5_3_OR_NEWER;UNITY_2017_4_OR_NEWER</DefineConstants>
+    </PropertyGroup>
+
+    <ItemGroup>
+        <PackageReference Include="BepInEx.Analyzers" Version="1.*" PrivateAssets="all" />
+        <PackageReference Include="BepInEx.Core" Version="5.*" PrivateAssets="all" />
+        <PackageReference Include="BepInEx.PluginInfoProps" Version="1.*" PrivateAssets="all" />
+        <PackageReference Include="UnityEngine.Modules" Version="2021.3.45" IncludeAssets="compile" PrivateAssets="all" />
+        <PackageReference Include="BepInEx.AssemblyPublicizer.MSBuild" Version="0.4.0">
+            <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
+            <PrivateAssets>all</PrivateAssets>
+        </PackageReference>
+        <PackageReference Include="Microsoft.NETFramework.ReferenceAssemblies" Version="1.0.2" PrivateAssets="all" />
+    </ItemGroup>
+
+    <ItemGroup>
+        <Reference Include="$(ATSManaged)/Assembly-CSharp.dll" Publicize="true" Private="false" />
+        <Reference Include="$(ATSManaged)/Newtonsoft.Json.dll" Private="false" />
+        <Reference Include="$(ATSManaged)/UnityEngine.UI.dll" Private="false" />
+        <Reference Include="$(ATSManaged)/Unity.TextMeshPro.dll" Private="false" />
+        <Reference Include="$(ATSManaged)/UniTask.dll" Private="false" />
+        <Reference Include="$(ATSManaged)/UniRx.dll" Private="false" />
+        <Reference Include="$(ATSManaged)/Unity.InputSystem.dll" Private="false" />
+    </ItemGroup>
+
+    <!-- The transports and their contracts: this repository's projects, shared with the Tales of the Shire mod -->
+    <ItemGroup>
+        <ProjectReference Include="..\..\RealtimeService\RealtimeService.csproj" />
+        <ProjectReference Include="..\..\HostRelayLayer\HostRelayLayer.csproj" />
+        <ProjectReference Include="..\..\DirectServiceLayer\DirectServiceLayer.csproj" />
+    </ItemGroup>
+
+    <!-- The network framework (rooms, players, packets by service, sequencing, snapshots). Its game-free files are compiled
+         from the Tales of the Shire mod's folder until the shared code moves to a repository of its own (docs/BACKLOG.md,
+         S-01): change them there with both mods in mind, and never add a file here that names a game. -->
+    <PropertyGroup>
+        <Framework>..\..\TOTS_Multiplayer\Example</Framework>
+    </PropertyGroup>
+    <ItemGroup>
+        <Compile Include="$(Framework)\BaseMonoBehaviour.cs" Link="Framework\BaseMonoBehaviour.cs" />
+        <Compile Include="$(Framework)\NetworkEventDispatcher.cs" Link="Framework\NetworkEventDispatcher.cs" />
+        <Compile Include="$(Framework)\NetworkEvents.cs" Link="Framework\NetworkEvents.cs" />
+        <Compile Include="$(Framework)\NetworkObject.cs" Link="Framework\NetworkObject.cs" />
+        <Compile Include="$(Framework)\NetworkObjectCollection.cs" Link="Framework\NetworkObjectCollection.cs" />
+        <Compile Include="$(Framework)\PacketDatabase.cs" Link="Framework\PacketDatabase.cs" />
+        <Compile Include="$(Framework)\RealtimeManager.cs" Link="Framework\RealtimeManager.cs" />
+        <Compile Include="$(Framework)\RealtimeConnectionController.cs" Link="Framework\RealtimeConnectionController.cs" />
+        <Compile Include="$(Framework)\SequencedType.cs" Link="Framework\SequencedType.cs" />
+        <Compile Include="$(Framework)\PlayerManager\*.cs" Link="Framework\PlayerManager\%(Filename)%(Extension)" />
+        <Compile Include="$(Framework)\RoomManager\*.cs" Link="Framework\RoomManager\%(Filename)%(Extension)" />
+        <Compile Include="$(Framework)\Services\ANetworkService.cs" Link="Framework\Services\ANetworkService.cs" />
+        <Compile Include="$(Framework)\Services\SnapshotTransfer.cs" Link="Framework\Services\SnapshotTransfer.cs" />
+        <Compile Include="$(Framework)\Util\WDebug.cs" Link="Framework\Util\WDebug.cs" />
+        <Compile Include="$(Framework)\NetworkEvents\BroadcastNetworkEvent.cs" Link="Framework\NetworkEvents\BroadcastNetworkEvent.cs" />
+        <Compile Include="$(Framework)\NetworkEvents\ConnectionNetworkEvent.cs" Link="Framework\NetworkEvents\ConnectionNetworkEvent.cs" />
+        <Compile Include="$(Framework)\NetworkEvents\JoinRefusedNetworkEvent.cs" Link="Framework\NetworkEvents\JoinRefusedNetworkEvent.cs" />
+        <Compile Include="$(Framework)\NetworkEvents\KickPlayerNetworkEvent.cs" Link="Framework\NetworkEvents\KickPlayerNetworkEvent.cs" />
+        <Compile Include="$(Framework)\NetworkEvents\LobbyNetworkEvent.cs" Link="Framework\NetworkEvents\LobbyNetworkEvent.cs" />
+        <Compile Include="$(Framework)\NetworkEvents\NetworkObjectCreatedNetworkEvent.cs" Link="Framework\NetworkEvents\NetworkObjectCreatedNetworkEvent.cs" />
+        <Compile Include="$(Framework)\NetworkEvents\NetworkObjectDestroyedNetworkEvent.cs" Link="Framework\NetworkEvents\NetworkObjectDestroyedNetworkEvent.cs" />
+        <Compile Include="$(Framework)\NetworkEvents\NetworkObjectUpdatedNetworkEvent.cs" Link="Framework\NetworkEvents\NetworkObjectUpdatedNetworkEvent.cs" />
+        <Compile Include="$(Framework)\NetworkEvents\PlayerHostChangedNetworkEvent.cs" Link="Framework\NetworkEvents\PlayerHostChangedNetworkEvent.cs" />
+        <Compile Include="$(Framework)\NetworkEvents\PlayerListChangedNetworkEvent.cs" Link="Framework\NetworkEvents\PlayerListChangedNetworkEvent.cs" />
+        <Compile Include="$(Framework)\NetworkEvents\PlayerPropertiesChangedNetworkEvent.cs" Link="Framework\NetworkEvents\PlayerPropertiesChangedNetworkEvent.cs" />
+        <Compile Include="$(Framework)\NetworkEvents\PlayerStatusNetworkEvent.cs" Link="Framework\NetworkEvents\PlayerStatusNetworkEvent.cs" />
+        <Compile Include="$(Framework)\NetworkEvents\RequestSyncNetworkEvent.cs" Link="Framework\NetworkEvents\RequestSyncNetworkEvent.cs" />
+        <Compile Include="$(Framework)\NetworkEvents\RoomPropertiesChangedNetworkEvent.cs" Link="Framework\NetworkEvents\RoomPropertiesChangedNetworkEvent.cs" />
+        <Compile Include="$(Framework)\NetworkEvents\RoomStatusChangedNetworkEvent.cs" Link="Framework\NetworkEvents\RoomStatusChangedNetworkEvent.cs" />
+        <Compile Include="$(Framework)\NetworkEvents\ServiceSyncNetworkEvent.cs" Link="Framework\NetworkEvents\ServiceSyncNetworkEvent.cs" />
+        <Compile Include="$(Framework)\NetworkEvents\SnapshotChunkNetworkEvent.cs" Link="Framework\NetworkEvents\SnapshotChunkNetworkEvent.cs" />
+    </ItemGroup>
+
+    <!-- The mods live in the mod manager's profile, not the game folder -->
+    <Target Name="DeployToGame" AfterTargets="Build" Condition="'$(DeployToGame)' == 'true'">
+        <ItemGroup>
+            <PluginFile Include="$(OutputPath)$(AssemblyName).dll" />
+            <PluginFile Include="$(OutputPath)RealtimeService.dll" />
+            <PluginFile Include="$(OutputPath)HostRelayLayer.dll" />
+            <PluginFile Include="$(OutputPath)DirectServiceLayer.dll" />
+            <!-- LiteNetLib (MIT), the Direct transport's UDP library -->
+            <PluginFile Include="$(OutputPath)LiteNetLib.dll" />
+        </ItemGroup>
+        <Copy SourceFiles="@(PluginFile)" DestinationFolder="$(ATSProfilePath)\BepInEx\plugins\ATS_Multiplayer" />
+        <Message Importance="high" Text="ATS_Multiplayer deployed to $(ATSProfilePath)\BepInEx\plugins\ATS_Multiplayer" />
+    </Target>
+</Project>

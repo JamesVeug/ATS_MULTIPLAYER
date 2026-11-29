@@ -1,0 +1,102 @@
+using System;
+using System.Collections.Generic;
+using ATS_Multiplayer.Services;
+using BepInEx;
+using BepInEx.Logging;
+using HarmonyLib;
+using RealtimeService;
+using RealtimeService.Scenes;
+using RealtimeService.Scripts;
+using RealtimeService.Scripts.DirectLayer;
+using UnityEngine;
+
+namespace ATS_Multiplayer;
+
+/// <summary>
+/// Multiplayer for Against the Storm. One settlement every player acts on is the goal; the world map is shown to every
+/// player and controlled by the host. See ATS_Multiplayer/CLAUDE.md and docs/BACKLOG.md.
+/// </summary>
+[BepInPlugin(PLUGIN_GUID, PLUGIN_NAME, PLUGIN_VERSION)]
+[BepInDependency("API", BepInDependency.DependencyFlags.SoftDependency)]
+public class Plugin : BaseUnityPlugin
+{
+    public const string PLUGIN_GUID = "ATS.Multiplayer";
+    public const string PLUGIN_NAME = "Multiplayer";
+    public const string PLUGIN_VERSION = PluginInfo.PLUGIN_VERSION;
+
+    public static ManualLogSource Log { get; private set; }
+
+    private void Awake()
+    {
+        Log = Logger;
+        Configs.Bind(Config);
+
+        // What a session that ended with the game (a crash, a kill) left behind: the host's files are of no use now
+        SessionProfile.DeleteFiles();
+        Harmony.CreateAndPatchAll(typeof(Plugin).Assembly, PLUGIN_GUID);
+
+        // The dispatcher reads the list of event types as it is created
+        NetworkEventDispatcher.RegisterNetworkEvents(typeof(Plugin).Assembly);
+        FrequentPackets.Verbose = () => Configs.TraceLogging;
+        RealtimeManager manager = CreateRealtimeManager();
+
+        gameObject.AddComponent<Session>().Init(manager);
+        gameObject.AddComponent<SessionWindow>();
+        Log.LogInfo($"Multiplayer {PLUGIN_VERSION} loaded: {Configs.WindowKey} opens the session window.");
+    }
+
+    private void Update()
+    {
+        GameState.Watch();
+    }
+
+    /// <summary>
+    /// The shared framework, built in code as the Tales of the Shire mod builds it. Components find each other in their
+    /// Awake, which runs on AddComponent: the order here matters (a component after everything its Awake looks up).
+    /// </summary>
+    private RealtimeManager CreateRealtimeManager()
+    {
+        GameObject root = new GameObject("RealtimeManager");
+        root.transform.SetParent(transform);
+
+        // The transport: one child holding the IRealtimeLayer everything else looks up. Direct only for now: the host
+        // listens on Direct / Port and the others connect to its address (Steam: docs/BACKLOG.md, N-01)
+        GameObject layer = new GameObject("DirectService");
+        layer.transform.SetParent(root.transform);
+        layer.AddComponent<DirectService>();
+
+        root.AddComponent<RealtimeConnectionController>();
+        root.AddComponent<PlayerManager>();
+        root.AddComponent<RoomManager>();
+        root.AddComponent<NetworkObjectCollection>();
+        RealtimeManager manager = root.AddComponent<RealtimeManager>();
+
+        RealtimeConfig config = ScriptableObject.CreateInstance<RealtimeConfig>();
+        config.MaxPlayers = 8;
+        config.Port = Configs.Port;
+        manager.SetRealtimeConfig(config);
+
+        NetworkEventDispatcher dispatcher = root.AddComponent<NetworkEventDispatcher>();
+        PacketDatabase packets = ScriptableObject.CreateInstance<PacketDatabase>();
+        packets.Packets = new PacketDatabase.PacketTypeData[]
+        {
+            // The join handshake (SessionSyncService), sent by the service itself
+            new(PacketCodes.RequestSyncServices, Authority.Everyone, SequencedType.None),
+            new(PacketCodes.SnapshotChunk, Authority.OnlyHost, SequencedType.None),
+            new(PacketCodes.JoinRefused, Authority.OnlyHost, SequencedType.None),
+            // The host's world again after a change (WorldSyncService): a joiner replays or skips it by sequence ID
+            new(AtsPackets.WorldChanged, Authority.OnlyHost, SequencedType.Host),
+        };
+        dispatcher.PacketDatabase = packets;
+
+        root.AddComponent<SessionSyncService>();
+        root.AddComponent<WorldSyncService>();
+        return manager;
+    }
+
+    /// <summary>
+    /// Found by name by ATS_Control (the test harness's plugin), which calls it with its tool registrar. Only BCL types
+    /// cross, so this mod needs no reference to it and nothing calls this without it.
+    /// </summary>
+    private void RegisterControlTools(Action<IDictionary<string, object>> addTool) => ControlTools.Register(addTool);
+}

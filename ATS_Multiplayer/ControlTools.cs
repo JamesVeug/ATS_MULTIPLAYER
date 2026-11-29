@@ -1,0 +1,248 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using ATS_Multiplayer.Services;
+using Cysharp.Threading.Tasks;
+using Eremite.Services;
+using Newtonsoft.Json;
+using Newtonsoft.Json.Linq;
+using RealtimeService.Scripts;
+using UnityEngine;
+
+namespace ATS_Multiplayer;
+
+/// <summary>
+/// Tools for ATS_Control, the localhost control server an agent drives the game through (the ATS_MCP repository; players
+/// do not have it). It finds <c>Plugin.RegisterControlTools</c> by name and only BCL types cross, so this mod has no
+/// reference to it. Handlers run on the main thread, take and return JSON, and answer at once: a host or join that takes
+/// longer is started, and <c>status</c> says how it went.
+/// </summary>
+internal static class ControlTools
+{
+    private static string s_LastOperation = "";
+    private static string s_LastResult = "";
+
+    public static void Register(Action<IDictionary<string, object>> addTool)
+    {
+        Add(addTool, "status", "The session: phase of the game, the profile in use (the player's own or the session's), the room, the players, the join handshake, the last notice, and a fingerprint of the world map to compare two games.", true, null, _ => Status());
+        Add(addTool, "host", "Host a session from the main menu or the world map (the Direct transport: the room is this computer's address and port). Answers once the room exists.", false, null, _ => Start("host", () => Session.Instance.Host()));
+        Add(addTool, "join", "Join the session at {address} (the host's address, like 127.0.0.1:7777), from the main menu or the world map. Starts the join and answers at once: poll status until sync is Synced or Failed.", false,
+            "{\"type\":\"object\",\"properties\":{\"address\":{\"type\":\"string\"}},\"required\":[\"address\"]}",
+            args => Start("join", () => Session.Instance.Join(Str(args, "address") ?? throw new ArgumentException("give {address}"))));
+        Add(addTool, "leave", "Leave the session (a host closes it). A guest's game goes back to its own profile.", false, null, _ => Start("leave", () => Session.Instance.Leave()));
+        Add(addTool, "configure", "Set this copy's player name, the port it hosts on, or its player ID (two copies on one machine need different ports to host and different IDs).", false,
+            "{\"type\":\"object\",\"properties\":{\"name\":{\"type\":\"string\"},\"port\":{\"type\":\"integer\"},\"playerId\":{\"type\":\"string\"}}}",
+            Configure);
+        Add(addTool, "window", "Open or close the session window ({open: true|false}), as its key does.", false,
+            "{\"type\":\"object\",\"properties\":{\"open\":{\"type\":\"boolean\"}}}",
+            args =>
+            {
+                SessionWindow window = Session.Instance.GetComponent<SessionWindow>();
+                window.Open = Parse(args).Value<bool?>("open") ?? !window.Open;
+                return Json(new Dictionary<string, object> { ["open"] = window.Open, ["built"] = window.Built });
+            });
+        Add(addTool, "test_host_save", "TEST AID: on the host, write the profile's progress and world map as the game does after a change (nothing is changed), so the guests are sent the world again.", false, null, TestHostSave);
+        Add(addTool, "test_guest_action", "TEST AID: on a guest, try what only the host may do ({action: 'load_game' | 'save'}) and report whether it was refused.", false,
+            "{\"type\":\"object\",\"properties\":{\"action\":{\"type\":\"string\"}},\"required\":[\"action\"]}",
+            TestGuestAction);
+    }
+
+    /// <summary>The host's game writes its progress and world as it does after any change: the guests get the world again.</summary>
+    private static string TestHostSave(string args)
+    {
+        if (!Session.Instance.IsHost)
+        {
+            throw new InvalidOperationException("this game hosts no session");
+        }
+
+        if (GameState.Meta == null)
+        {
+            throw new InvalidOperationException("this game's profile has not loaded");
+        }
+
+        GameState.Meta.MetaStateService.SaveState();
+        GameState.Meta.WorldStateService.SaveState();
+        return Json(new Dictionary<string, object> { ["saved"] = true, ["worldsSent"] = Session.Instance.World.WorldsSent });
+    }
+
+    private static void Add(Action<IDictionary<string, object>> addTool, string name, string description, bool readOnly, string schema, Func<string, string> handler)
+    {
+        Dictionary<string, object> tool = new Dictionary<string, object>
+        {
+            ["name"] = name,
+            ["description"] = description,
+            ["readOnly"] = readOnly,
+            ["handler"] = (Func<string, string>)(args =>
+            {
+                if (Session.Instance == null)
+                {
+                    throw new InvalidOperationException("the multiplayer mod has not started");
+                }
+
+                return handler(args);
+            }),
+        };
+        if (schema != null)
+        {
+            tool["inputSchema"] = schema;
+        }
+
+        addTool(tool);
+    }
+
+    private static JObject Parse(string args) => string.IsNullOrWhiteSpace(args) ? new JObject() : JObject.Parse(args);
+
+    private static string Str(string args, string key) => Parse(args).Value<string>(key);
+
+    private static string Json(object value) => JsonConvert.SerializeObject(value);
+
+    /// <summary>Starts a host, join or leave; its outcome shows in status (lastOperation, lastResult).</summary>
+    private static string Start(string name, Func<UniTask<Result>> operation)
+    {
+        Session session = Session.Instance;
+        string why = name == "leave" ? (session.InRoom ? null : "this game is in no session") : session.WhyNot(name == "host");
+        if (why != null)
+        {
+            throw new InvalidOperationException(why);
+        }
+
+        s_LastOperation = name;
+        s_LastResult = "running";
+        Run(name, operation).Forget();
+        return Json(new Dictionary<string, object> { ["started"] = name });
+    }
+
+    private static async UniTaskVoid Run(string name, Func<UniTask<Result>> operation)
+    {
+        try
+        {
+            Result result = await operation();
+            s_LastResult = result.Successful ? "ok" : "failed: " + result.Message;
+        }
+        catch (Exception e)
+        {
+            s_LastResult = "failed: " + e.Message;
+            Plugin.Log.LogError($"{name} failed: {e}");
+        }
+    }
+
+    private static string Configure(string args)
+    {
+        JObject json = Parse(args);
+        if (json.Value<string>("name") is { } name)
+        {
+            Configs.PlayerName = name;
+        }
+
+        if (json.Value<int?>("port") is { } port)
+        {
+            if (port < 1024 || port > 65535)
+            {
+                throw new ArgumentException("port: 1024 to 65535");
+            }
+
+            Configs.Port = port;
+        }
+
+        if (json.Value<string>("playerId") is { } id)
+        {
+            if (Session.Instance.InRoom || SessionProfile.Active)
+            {
+                throw new InvalidOperationException("the player ID changes outside a session only");
+            }
+
+            Configs.PlayerId = id;
+        }
+
+        return Json(new Dictionary<string, object> { ["name"] = Configs.PlayerName, ["port"] = Configs.Port, ["playerId"] = Configs.PlayerId });
+    }
+
+    private static string Status()
+    {
+        Session session = Session.Instance;
+        ProfilesService profiles = GameState.Profiles;
+        Dictionary<string, object> status = new Dictionary<string, object>
+        {
+            ["version"] = Plugin.PLUGIN_VERSION,
+            ["build"] = SessionSyncService.LocalBuild,
+            ["phase"] = GameState.Current.ToString(),
+            ["profile"] = profiles != null ? profiles.GetProfileDisplayName() : null,
+            ["onSessionProfile"] = SessionProfile.Active,
+            ["ownProfile"] = SessionProfile.Own != null && profiles != null ? profiles.GetProfileDisplayName(SessionProfile.Own) : null,
+            ["profileFolder"] = profiles != null ? profiles.GetProfileFolderPath() : null,
+            ["inRoom"] = session.InRoom,
+            ["isHost"] = session.IsHost,
+            ["room"] = session.RoomName,
+            ["connection"] = session.Connection.CurrentState.ToString(),
+            ["busy"] = session.Busy,
+            ["lastOperation"] = s_LastOperation,
+            ["lastResult"] = s_LastResult,
+            ["notice"] = session.Notice,
+            ["noticeSecondsAgo"] = session.Notice.Length > 0 ? Math.Round(Time.realtimeSinceStartup - session.NoticeAt, 1) : (object)null,
+            ["name"] = Configs.PlayerName,
+            ["port"] = Configs.Port,
+            ["players"] = session.Players().Select(p => new Dictionary<string, object>
+            {
+                ["name"] = p.Name,
+                ["actor"] = p.ActorID,
+                ["host"] = p.IsHost,
+                ["local"] = p.IsLocal,
+                ["userId"] = p.UserID,
+            }).ToList(),
+            ["sync"] = new Dictionary<string, object>
+            {
+                ["phase"] = session.Sync.Phase.ToString(),
+                ["failReason"] = session.Sync.FailReason,
+                ["hostBuild"] = session.Sync.HostBuild,
+                ["snapshotsSent"] = session.Sync.SnapshotsSent,
+                ["joinsRefused"] = session.Sync.JoinsRefused,
+            },
+            ["worldSync"] = new Dictionary<string, object>
+            {
+                ["worldLoaded"] = session.World.WorldLoaded,
+                ["loading"] = session.World.Loading,
+                ["loadError"] = session.World.LoadError,
+                ["hostPhase"] = session.IsGuest ? session.World.HostPhase.ToString() : null,
+                ["worldsSent"] = session.World.WorldsSent,
+                ["worldsLoaded"] = session.World.WorldsLoaded,
+            },
+            ["world"] = WorldSyncService.Fingerprint(),
+        };
+        return Json(status);
+    }
+
+    private static string TestGuestAction(string args)
+    {
+        if (!SessionProfile.Active)
+        {
+            throw new InvalidOperationException("this game is not a guest on the session's profile");
+        }
+
+        string action = Str(args, "action");
+        string noticeBefore = Session.Instance.Notice;
+        float noticeAtBefore = Session.Instance.NoticeAt;
+        switch (action)
+        {
+            case "load_game":
+                GameState.Main.LoadGame().Forget();
+                break;
+            case "save":
+                string path = System.IO.Path.Combine(SessionProfile.Folder, WorldSyncService.MetaFile);
+                DateTime before = System.IO.File.GetLastWriteTimeUtc(path);
+                GameState.Meta.MetaStateService.SaveState();
+                GameState.Meta.WorldStateService.SaveState();
+                DateTime after = System.IO.File.GetLastWriteTimeUtc(path);
+                return Json(new Dictionary<string, object> { ["action"] = action, ["refused"] = before == after, ["fileWritten"] = before != after });
+            default:
+                throw new ArgumentException("action: load_game or save");
+        }
+
+        return Json(new Dictionary<string, object>
+        {
+            ["action"] = action,
+            ["refused"] = Session.Instance.NoticeAt > noticeAtBefore,
+            ["notice"] = Session.Instance.Notice,
+            ["phase"] = GameState.Current.ToString(),
+        });
+    }
+}

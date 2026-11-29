@@ -1,0 +1,317 @@
+using System;
+using System.Collections.Generic;
+using ATS_Multiplayer.Services;
+using Cysharp.Threading.Tasks;
+using RealtimeService;
+using RealtimeService.Scripts;
+using UnityEngine;
+
+namespace ATS_Multiplayer;
+
+/// <summary>
+/// A session as the player sees it: host one, join one, leave. The room, its players and the packets are the shared
+/// framework's (<see cref="RealtimeManager"/>); this adds the rules of this game: a session is hosted from the menu or the
+/// world map, joined from there too, and a guest's game is on the session's profile (<see cref="SessionProfile"/>) exactly
+/// while it is in a room as a guest.
+/// </summary>
+internal class Session : MonoBehaviour
+{
+    public static Session Instance { get; private set; }
+
+    private RealtimeConnectionController m_Connection;
+    private IRealtimeLayer m_Layer;
+    private SessionSyncService m_Sync;
+    private WorldSyncService m_World;
+
+    // Since when this game has been on the session's profile with no room and nothing under way
+    private float m_StrandedSince = -1f;
+    private bool m_ReturningHome;
+    private bool m_ReturnFailed;
+
+    /// <summary>A host or join started here is still running.</summary>
+    public bool Busy { get; private set; }
+
+    /// <summary>The last thing the player was told, and when (Time.realtimeSinceStartup).</summary>
+    public string Notice { get; private set; } = "";
+    public float NoticeAt { get; private set; } = -100f;
+
+    public IRealtimeLayer Layer => m_Layer;
+    public SessionSyncService Sync => m_Sync;
+    public WorldSyncService World => m_World;
+    public RealtimeConnectionController Connection => m_Connection;
+
+    public bool InRoom => m_Layer != null && m_Layer.HasJoinedRoom;
+    public bool IsHost => InRoom && m_Layer.LocalPlayerIsHost;
+    public bool IsGuest => InRoom && !m_Layer.LocalPlayerIsHost;
+    public string RoomName => InRoom ? m_Layer.CurrentRoom?.Name : null;
+
+    public void Init(RealtimeManager manager)
+    {
+        Instance = this;
+        m_Connection = manager.GetComponent<RealtimeConnectionController>();
+        m_Layer = manager.Layer;
+        m_Sync = manager.GetComponent<SessionSyncService>();
+        m_World = manager.GetComponent<WorldSyncService>();
+        m_Connection.RoomEndedByHost += _ => Tell("The host ended the session.");
+    }
+
+    public static void Tell(string message)
+    {
+        Plugin.Log.LogInfo("[Session] " + message);
+        if (Instance != null)
+        {
+            Instance.Notice = message;
+            Instance.NoticeAt = Time.realtimeSinceStartup;
+        }
+    }
+
+    public static void Trace(string message)
+    {
+        if (Configs.TraceLogging)
+        {
+            Plugin.Log.LogInfo("[Trace] " + message);
+        }
+    }
+
+    /// <summary>A guest's game tried what only the host does, after changing its own copy: told, and the host's world read again.</summary>
+    public static void GuestTriedHostAction(string message)
+    {
+        Tell(message);
+        Instance?.m_World.Reload();
+    }
+
+    private IRealtimePlayerProperties LocalProperties()
+    {
+        return new PlayerProperties
+        {
+            Name = Configs.PlayerName,
+            UserID = Configs.PlayerId,
+            TextColor = Color.white,
+        };
+    }
+
+    private void ApplyConfig()
+    {
+        RealtimeConfig config = RealtimeManager.Instance.RealtimeConfig;
+        config.Port = Configs.Port;
+        RealtimeManager.Instance.SetRealtimeConfig(config);
+        m_Connection.SetPlayerDetails(LocalProperties());
+    }
+
+    /// <summary>Why a session cannot be hosted or joined now, or null.</summary>
+    public string WhyNot(bool hosting)
+    {
+        if (Busy)
+        {
+            return "a host or join is already running";
+        }
+
+        if (InRoom)
+        {
+            return "this game is in a session already: leave it first";
+        }
+
+        if (SessionProfile.Active || SessionProfile.Changing)
+        {
+            return "this game is still leaving the last session";
+        }
+
+        GameState.Phase phase = GameState.Current;
+        if (phase is GameState.Phase.Menu or GameState.Phase.WorldMap)
+        {
+            return null;
+        }
+
+        return phase == GameState.Phase.Game
+            ? (hosting ? "a session is hosted from the main menu or the world map: settlements are not shared yet" : "leave your settlement first: a session is joined from the main menu or the world map")
+            : $"the game is not ready ({phase})";
+    }
+
+    /// <summary>Hosts a session: this game's profile and world map are what every guest sees.</summary>
+    public async UniTask<Result> Host()
+    {
+        string why = WhyNot(hosting: true);
+        if (why != null)
+        {
+            return Result.Failure(-1, why);
+        }
+
+        Busy = true;
+        try
+        {
+            ApplyConfig();
+            Result result = await m_Connection.CreateRoom(null, allowRetrying: false);
+            Tell(result.Successful
+                ? $"Hosting a session at {RoomName}. Others join with that address."
+                : $"Could not host: {result.Message}");
+            return result;
+        }
+        catch (Exception e)
+        {
+            Plugin.Log.LogError($"Hosting failed: {e}");
+            return Result.Failure(-1, e.Message);
+        }
+        finally
+        {
+            Busy = false;
+        }
+    }
+
+    /// <summary>Joins the session at a host's address, and waits until the host's world map is on screen.</summary>
+    public async UniTask<Result> Join(string address)
+    {
+        string why = WhyNot(hosting: false);
+        if (why != null)
+        {
+            return Result.Failure(-1, why);
+        }
+
+        if (string.IsNullOrWhiteSpace(address))
+        {
+            return Result.Failure(-1, "give the host's address, like 192.168.1.20:7777");
+        }
+
+        Busy = true;
+        try
+        {
+            ApplyConfig();
+            m_Connection.SetRoomToAutoJoin(address.Trim());
+            Tell($"Joining {address.Trim()}…");
+            Result joined = await m_Connection.JoinRoom(allowRetrying: false);
+            if (!joined.Successful)
+            {
+                Tell($"Could not join: {joined.Message}");
+                return joined;
+            }
+
+            // The handshake: the host's snapshot, then its world map loads here
+            float deadline = Time.realtimeSinceStartup + 400f;
+            while (m_Sync.Phase != SessionSyncService.JoinPhase.Synced && m_Sync.Phase != SessionSyncService.JoinPhase.Failed)
+            {
+                if (!InRoom && m_Sync.Phase == SessionSyncService.JoinPhase.None)
+                {
+                    Tell("Could not join: the session ended.");
+                    return Result.Failure(-1, "the session ended during the join");
+                }
+
+                if (Time.realtimeSinceStartup > deadline)
+                {
+                    Tell("Could not join: the host's world took too long.");
+                    await Leave();
+                    return Result.Failure(-1, "the join took too long");
+                }
+
+                await UniTask.Yield();
+            }
+
+            if (m_Sync.Phase == SessionSyncService.JoinPhase.Failed)
+            {
+                Tell($"Could not join: {m_Sync.FailReason}");
+                return Result.Failure(-1, m_Sync.FailReason);
+            }
+
+            IPlayer host = m_Layer.GetHostPlayer();
+            Tell(m_World.HostPhase == GameState.Phase.Game
+                ? $"Joined {host?.Name}'s session. The host is in a settlement, which is not shared yet: this is their world map."
+                : $"Joined {host?.Name}'s session: this is their world map.");
+            return Result.Success;
+        }
+        catch (Exception e)
+        {
+            Plugin.Log.LogError($"Joining failed: {e}");
+            return Result.Failure(-1, e.Message);
+        }
+        finally
+        {
+            Busy = false;
+        }
+    }
+
+    /// <summary>Leaves the session. A guest's game goes back to its own profile (<see cref="Update"/> sees to it).</summary>
+    public async UniTask<Result> Leave()
+    {
+        if (!InRoom)
+        {
+            return Result.Failure(-1, "this game is in no session");
+        }
+
+        bool hosted = IsHost;
+        Result result = await m_Connection.LeaveRoom();
+        if (result.Successful)
+        {
+            Tell(hosted ? "The session is closed." : "Left the session.");
+        }
+
+        return result;
+    }
+
+    private void Update()
+    {
+        if (m_Layer == null)
+        {
+            return;
+        }
+
+        // The session's profile belongs to being a guest in a room. Out of the room with nothing under way (the host
+        // left, a join failed after the profile changed, a recovery gave up): back to the player's own profile.
+        bool stranded = SessionProfile.Active && !InRoom && !Busy && !m_Connection.IsRecovering && !SessionProfile.Changing && !m_ReturningHome && !m_World.Loading;
+        if (InRoom)
+        {
+            m_ReturnFailed = false;
+        }
+
+        if (!stranded || m_ReturnFailed)
+        {
+            m_StrandedSince = -1f;
+            return;
+        }
+
+        if (m_StrandedSince < 0f)
+        {
+            m_StrandedSince = Time.realtimeSinceStartup;
+            return;
+        }
+
+        if (Time.realtimeSinceStartup - m_StrandedSince > 1f && GameState.Current is GameState.Phase.Menu or GameState.Phase.WorldMap)
+        {
+            ReturnHome().Forget();
+        }
+    }
+
+    private async UniTaskVoid ReturnHome()
+    {
+        m_ReturningHome = true;
+        try
+        {
+            Plugin.Log.LogInfo("[Session] No longer in a session: going back to this player's own profile.");
+            bool home = await SessionProfile.Exit();
+            if (home)
+            {
+                Tell((Notice.Length > 0 && Time.realtimeSinceStartup - NoticeAt < 60f ? Notice + " " : "") + "You are back on your own profile.");
+            }
+            else
+            {
+                m_ReturnFailed = true;
+                Tell("Could not go back to your own profile. Restart the game: nothing of yours was changed.");
+            }
+        }
+        finally
+        {
+            m_ReturningHome = false;
+            m_StrandedSince = -1f;
+        }
+    }
+
+    /// <summary>The players in the room, the host first.</summary>
+    public List<IPlayer> Players()
+    {
+        List<IPlayer> players = new List<IPlayer>();
+        if (InRoom)
+        {
+            players.AddRange(m_Layer.ActivePlayers);
+            players.Sort((a, b) => a.IsHost != b.IsHost ? (a.IsHost ? -1 : 1) : a.ActorID.CompareTo(b.ActorID));
+        }
+
+        return players;
+    }
+}

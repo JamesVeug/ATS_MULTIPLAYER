@@ -1,0 +1,74 @@
+# CLAUDE.md
+
+Multiplayer for *Against the Storm*: a BepInEx 5 plugin (`ATS_Multiplayer.dll`, GUID `ATS.Multiplayer`, name `Multiplayer`) on this repository's transports and network framework. A separate mod from the Tales of the Shire one, with its own solution; it will move to its own repository once the shared network code has one (`docs/BACKLOG.md`, S-01). The goal (the user, 2026-11-28): **one settlement that every player acts on; the world map is shown to every player and controlled by the host** (voting on it is a possible later update).
+
+Where it stands (2026-11-30): two players in one session both see the host's world map. Nothing of a settlement is shared yet. `docs/BACKLOG.md` has the ordered tasks, `docs/TEST-RUNS.md` what has been seen in the running game.
+
+## Build
+
+```
+dotnet build ATS_Multiplayer\ATS_Multiplayer\ATS_Multiplayer.csproj                       # compile, no deploy
+dotnet build ATS_Multiplayer\ATS_Multiplayer\ATS_Multiplayer.csproj -p:DeployToGame=true  # also copy the plugin and its DLLs into the mod manager's profile
+dotnet build ATS_Multiplayer\ATS_Multiplayer.sln                                          # the plugin and the three shared projects
+```
+
+- The game's assemblies come from `$(ATSPath)\Against the Storm_Data\Managed\`; the deploy goes to `$(ATSProfilePath)\BepInEx\plugins\ATS_Multiplayer\` (the mods live in a mod manager's profile, not the game folder). Both have defaults in `ATS_Multiplayer\Directory.Build.props`; a git-ignored `Directory.Path.props` beside it overrides them.
+- `Assembly-CSharp.dll` is referenced with `Publicize="true"`. The plugin is `net48`, `LangVersion=latest`.
+- The shared projects (`..\RealtimeService`, `..\HostRelayLayer`, `..\DirectServiceLayer`) take their paths from the repository root's `Directory.Build.props`: they compile against the Tales of the Shire game's `UniTask.dll`, so building this mod needs that game installed too until S-01. They are **C# 7.3**.
+- A deploy needs the game quit (the DLL is locked while it runs). The deploy puts the mod into the player's own mod manager profile: it does nothing there until a session is hosted or joined.
+- No tests. Verification means two copies of the game (below). Say plainly when a change is compiled but not run.
+- The plugin's version is `<Version>` in the csproj (`Plugin.PLUGIN_VERSION`). Two games in a session must run the same mod version and game version (`SessionSyncService.LocalBuild`).
+
+## Shared code
+
+| What | Where | How this mod uses it |
+|---|---|---|
+| Transport contracts (`IRealtimeLayer`, `Packet`, `PacketCodes`, `Result`...) | `..\RealtimeService` | Project reference |
+| The host-relay protocol and the Direct transport (UDP, LiteNetLib) | `..\HostRelayLayer`, `..\DirectServiceLayer` | Project references |
+| The network framework (`RealtimeManager`, `RealtimeConnectionController`, `PlayerManager`, `RoomManager`, `NetworkEventDispatcher`, `ANetworkService`, `SnapshotTransfer`, the generic network events) | `..\TOTS_Multiplayer\Example\` | Its game-free files are **compiled into this plugin by link** (`<Compile Include="$(Framework)\...">` in the csproj) |
+
+- Never add a linked file that names a game, and change a linked file with both mods in mind: build both (`dotnet build TOTS_Multiplayer\TOTS_Multiplayer.csproj -t:Compile` from the root).
+- **The two games ship different versions of UniTask.** Shared code compiled against one must only call what both have with the same signature: `UniTask.Delay`'s parameters differ (a `MissingMethodException` in this game, 2026-11-30: `HostRelayService.WaitWhile` now uses `UniTask.Yield`). The linked framework files are compiled against this game's, so they are safe; the three projects are not.
+- The shared enums name the other mod's packets and services. This mod's own are values of the same enums from 150 (packets) and 100 (services): `AtsPackets.cs`.
+- The root `CLAUDE.md` describes the framework (packet pipeline, sequencing, the join handshake's rule). `SessionSyncService` is this mod's handshake, the same steps as the other mod's `SyncPacketService`.
+
+## Game code
+
+The game's code (ILSpy output, game 1.11.5R) is in the harness's repository: `C:\GitProjects\ATS_MCP\Decompiled\Assembly-CSharp\`, one file per type, a folder per namespace. Copyrighted: never commit it or copy game code into the plugin. **Read the game's implementation before writing a patch.** `ATS_MCP\CLAUDE.md` (Game code) is the short tour: `MainController` (app services, scene loads: 0 menu, 1 settlement, 3 world map), `MetaController` (the profile's services: `MetaStateService`, `WorldStateService`, `GameSaveService`), `WorldController` (the world map's), `GameController` (a settlement's).
+
+## How it works
+
+- **A session** (`Session.cs`): hosted from the main menu or the world map, joined from there too, over the Direct transport (the room is the host's address and port; no service). `Plugin.CreateRealtimeManager` builds the framework in code; the `AddComponent` order matters, as in the other mod.
+- **The join** (`Services/SessionSyncService.cs`): a guest parks incoming packets, asks the host for the snapshot with its build (another mod or game version is refused, `JoinRefused`), gets every service's part in pieces (`SnapshotTransfer`), applies them (the world last), and replays the parked packets once the host's world map is up.
+- **The world** (`Services/WorldSyncService.cs`): the host's profile as the two files the game keeps it in, `MetaSave.save` (progress) and `WorldSave.save` (the world map), written from the host's memory as the game's `JsonIO` writes them. In the join snapshot, and again as `WorldChanged` (Host-sequenced, deflated) about 1.5 s after the host's game saves either file (a postfix on `SavesIOService.SaveToFile`). A guest loads them through the game's own loading code.
+- **A guest's game is on the session profile** (`SessionProfile.cs`, `Patches/SessionProfile_Patches.cs`): a `ProfileData` of this mod's that is never in the game's list of profiles (so `Profiles.save` never names it), with its folder beside the game's save folder (`...\Against the Storm Multiplayer\Session-<player id>`, outside Steam's cloud). The guest writes the host's files there and changes profile the game's way (`ProfilesService.PerformLogout`: the profile's services are destroyed and the menu loads), then loads the world map. While on it: no save is written (`SavesIOService.SaveToFile` skipped), no achievement is unlocked (the game unlocks one per completed goal of the profile it loads: those are the host's), the Embark button, the calendar's cycle end and every `MainController.LoadGame` are refused. Out of the room, `Session.Update` takes the game back to the player's own profile, which was never written, and deletes the folder.
+- **The window** (`SessionWindow.cs`): a placeholder made of Unity UI components in code (the game uses the new Input System only, where a player's `OnGUI` is expected to get no input): a strip at the top right opens it, as F8 does. It is made once the menu or world map stands still (see Rules).
+- **Tools for the harness** (`ControlTools.cs`): `multiplayer_status` (with a fingerprint of the world map to compare two games), `host`, `join`, `leave`, `configure`, `window`, and the test aids `test_host_save` and `test_guest_action`. ATS_Control finds `Plugin.RegisterControlTools` by name; only BCL types cross, so this mod has no reference to it and must keep it that way.
+
+## Testing a change
+
+Two copies of the game on one machine, driven through the ATS_MCP harness (`C:\GitProjects\ATS_MCP`; read its `CLAUDE.md` first). `source ATS_Multiplayer/scripts/dev.sh` (Git Bash; its header lists the helpers):
+
+```
+mp_start                                       # quit both, build + deploy, host copy on the world map, guest copy at the menu
+mp_host host; mp_wait host "| host"
+mp_guest join '{"address":"127.0.0.1:7777"}'; mp_wait guest "last join ok" 180
+mp_line host; mp_line guest                    # one line each: the world fingerprints must match
+mp_shot guest                                  # a screenshot's path: read the file
+mp_quit
+```
+
+- The host is the harness's instance 2 on `MCP Test Tutorial`, the guest instance 3 on `MCP Test 2`: the harness's own game profiles, never the player's. Each copy runs only the API, ATS_Control and this mod.
+- The game refuses a second copy (Unity's single-instance mutex). The harness closes that mutex in every running copy before it starts another (`/game/single_instance/release`, a test aid): start copies through the harness.
+- `mp_start` takes about three minutes. A run in the background is safer than a ten-minute foreground wait.
+- The harness's `/ui/click` presses this mod's buttons by their label (it invokes `onClick`; it does not prove the pointer reaches them). The game's own embark button is not a plain `Button`: use the harness's `world_embark {force: true}`.
+
+## Rules
+
+- **The player's own profile is never written by a session.** A guest's game shows the host's world through the session profile only; anything that would save, unlock or start something from a guest's game is refused or goes nowhere. Keep every new feature inside that: only the host writes saves.
+- The host decides. The world map is the host's to control; a guest's game changes nothing and is told why.
+- Do nothing heavy while the game starts: build UI and do slow work once `GameState.Current` is `Menu` or `WorldMap`. The game's start is a race of its own: with the API mod the menu loads again while the profile loads, and when the profile finishes after the first menu's objects are destroyed, their callbacks throw and the game shows "Loading Error" (seen 2026-11-30 three starts in a row, with and without this mod, the desktop locked). The harness's plugin guards against it (ATS_Control's `StartupGuard`); a player without the harness has no guard, and the fix belongs in the API mod.
+- Never act on "the menu is up" from the scene alone: `GameState.Current` stays `Loading` while a scene load is in flight or ended less than a second ago (the harness's rule, for the same reason).
+- Act through the game's own code (its loading, its profile change, its buttons' handlers), not by writing its state.
+- Tests play on the harness's test profiles. Do not embark, abandon or end a settlement on the player's own profile without being asked.
+- Depends on the user's ATS API mod (`API`, a soft dependency while nothing of it is used; support the API needs goes on a new branch of its repository, `C:\GitProjects\AgainstTheStormAPI`).

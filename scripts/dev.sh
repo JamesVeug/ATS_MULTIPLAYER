@@ -1,0 +1,80 @@
+#!/bin/bash
+# Two copies of Against the Storm on this machine, for the multiplayer mod's checks, in Git Bash: `source scripts/dev.sh`.
+# It drives the ATS_MCP harness (its repository beside this one: ATS_MCP_ROOT), whose instance 2 is the host and
+# instance 3 the guest, each on a test profile of the harness's, with only the API, the harness and this mod loaded.
+#
+#   mp_start [host-profile] [guest-profile]   quit both, build and deploy the mod, start the host on the world map
+#                                             (default 'MCP Test Tutorial') and the guest at the main menu ('MCP Test 2'),
+#                                             and give them names, ports and player IDs
+#   mp_host <tool> ['<json>']                 call one of the mod's tools on the host (status, host, leave, test_host_save...)
+#   mp_guest <tool> ['<json>']                the same on the guest (status, join '{"address":"127.0.0.1:7777"}', leave...)
+#   mp_line host|guest                        one line of status
+#   mp_wait host|guest <text> [seconds]       poll the status line until it contains <text>
+#   mp_shot host|guest                        a screenshot's path
+#   mp_harness host|guest <tool> ['<json>']   any ATS_MCP tool on that copy
+#   mp_quit                                   quit both cleanly (each player's profile stays the one the game opens next)
+
+ATS_MCP_ROOT="${ATS_MCP_ROOT:-/c/GitProjects/ATS_MCP}"
+MP_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+MP_PLUGINS='["ATS_API_Devs-API","ATS_Control","ATS_Multiplayer"]'
+
+_mp_port() { case "$1" in host) echo 8776 ;; guest) echo 8777 ;; *) echo "host or guest" >&2; return 1 ;; esac; }
+
+_mp_call() {
+  local port tool="$2" args="${3:-{\}}"
+  port="$(_mp_port "$1")" || return 1
+  if [ "$tool" = "status" ]; then
+    curl -s -m 10 "http://127.0.0.1:$port/mods/multiplayer/status"
+  else
+    curl -s -m 28 -X POST -H "Content-Type: application/json" -d "$args" "http://127.0.0.1:$port/mods/multiplayer/$tool"
+  fi
+  echo
+}
+
+mp_host() { _mp_call host "$@"; }
+mp_guest() { _mp_call guest "$@"; }
+
+mp_line() {
+  _mp_call "$1" status | python -c "
+import sys,json
+d=json.load(sys.stdin); w=d.get('world') or {}
+print('$1:', d['phase'], '| profile', d['profile'], '| room', d['room'], '| host' if d['isHost'] else '| guest' if d['inRoom'] else '| alone',
+      '| sync', d['sync']['phase'], '| loaded', d['worldSync']['worldsLoaded'], 'sent', d['worldSync']['worldsSent'],
+      '| players', [p['name'] for p in d['players']], '| world', w.get('hash'), 'level', w.get('level'), 'year', w.get('year'),
+      '| last', d['lastOperation'], d['lastResult'], '| notice:', d['notice'])"
+}
+
+mp_wait() {
+  local who="$1" text="$2" seconds="${3:-120}" line i
+  for ((i = 0; i < seconds; i += 2)); do
+    line="$(mp_line "$who" 2>/dev/null)"
+    case "$line" in *"$text"*) echo "$line"; return 0 ;; esac
+    sleep 2
+  done
+  echo "not seen within $seconds s: $text"; echo "$line"; return 1
+}
+
+mp_harness() {
+  local port; port="$(_mp_port "$1")" || return 1
+  ATS_CONTROL_PORT="$port" "$ATS_MCP_ROOT/scripts/mcp.sh" "$2" "${3:-{\}}"
+}
+
+mp_shot() { mp_harness "$1" screenshot '{"maxWidth": 1100}' | grep -o 'C:.*jpg'; }
+
+mp_quit() {
+  (unset ATS_CONTROL_PORT
+   "$ATS_MCP_ROOT/scripts/mcp.sh" game_quit '{"instance": 3}' | tail -1
+   "$ATS_MCP_ROOT/scripts/mcp.sh" game_quit '{"instance": 2}' | tail -1)
+}
+
+mp_start() {
+  local host="${1:-MCP Test Tutorial}" guest="${2:-MCP Test 2}"
+  (unset ATS_CONTROL_PORT
+   mp_quit >/dev/null 2>&1
+   dotnet build "$MP_ROOT/ATS_Multiplayer/ATS_Multiplayer.csproj" -c Release -p:DeployToGame=true 2>&1 | grep -E " error |Build succeeded"
+   "$ATS_MCP_ROOT/scripts/mcp.sh" game_quickstart "{\"instance\": 2, \"only_plugins\": $MP_PLUGINS, \"profile\": \"$host\", \"timeout\": 400}" | grep -E "^phase|isError|did not"
+   "$ATS_MCP_ROOT/scripts/mcp.sh" game_quickstart "{\"instance\": 3, \"only_plugins\": $MP_PLUGINS, \"profile\": \"$guest\", \"stay_in_menu\": true, \"timeout\": 400}" | grep -E "^phase|isError|did not")
+  mp_host configure '{"name":"Host","port":7777,"playerId":"host-0001"}' >/dev/null
+  mp_guest configure '{"name":"Guest","port":7778,"playerId":"guest-0001"}' >/dev/null
+  mp_line host; mp_line guest
+}
