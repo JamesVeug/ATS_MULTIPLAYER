@@ -2,7 +2,9 @@
 
 Multiplayer for *Against the Storm*: a BepInEx 5 plugin (`ATS_Multiplayer.dll`, GUID `ATS.Multiplayer`, name `Multiplayer`) on this repository's transports and network framework. A separate mod from the Tales of the Shire one, with its own solution; it will move to its own repository once the shared network code has one (`docs/BACKLOG.md`, S-01). The goal (the user, 2026-11-28): **one settlement that every player acts on; the world map is shown to every player and controlled by the host** (voting on it is a possible later update).
 
-Where it stands (2026-11-30): two players in one session both see the host's world map. Nothing of a settlement is shared yet. `docs/BACKLOG.md` has the ordered tasks, `docs/TEST-RUNS.md` what has been seen in the running game.
+Where it stands (2026-11-30): two players in one session both see the host's world map. Nothing of a settlement is shared yet. `docs/TEST-RUNS.md` has what has been seen in the running game.
+
+**`docs/BACKLOG.md` is the plan**: the milestone (Multiplayer on the main menu, a room joined, the world map beside the host, one settlement played, back on the world map), the user's decisions of 2026-11-30 (the host decides and guests sync from it, never a loading screen to put a guest right, votes on four kinds of pick, host-only pause with a setting, Direct and Steam...), my assumptions, what the game's code says about a settlement, and the items in the order to do them. Read its Decisions before designing anything, and do not ask the user again what it already answers.
 
 ## Build
 
