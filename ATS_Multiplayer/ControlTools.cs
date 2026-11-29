@@ -30,8 +30,8 @@ internal static class ControlTools
             "{\"type\":\"object\",\"properties\":{\"address\":{\"type\":\"string\"}},\"required\":[\"address\"]}",
             args => Start("join", () => Session.Instance.Join(Str(args, "address") ?? throw new ArgumentException("give {address}"))));
         Add(addTool, "leave", "Leave the session (a host closes it). A guest's game goes back to its own profile.", false, null, _ => Start("leave", () => Session.Instance.Leave()));
-        Add(addTool, "configure", "Set this copy's player name, the port it hosts on, or its player ID (two copies on one machine need different ports to host and different IDs).", false,
-            "{\"type\":\"object\",\"properties\":{\"name\":{\"type\":\"string\"},\"port\":{\"type\":\"integer\"},\"playerId\":{\"type\":\"string\"}}}",
+        Add(addTool, "configure", "Set this copy's player name, the port it hosts on, its player ID (two copies on one machine need different ports to host and different IDs), or the address the Multiplayer screen's Join field starts with ({joinAddress}).", false,
+            "{\"type\":\"object\",\"properties\":{\"name\":{\"type\":\"string\"},\"port\":{\"type\":\"integer\"},\"playerId\":{\"type\":\"string\"},\"joinAddress\":{\"type\":\"string\"}}}",
             Configure);
         Add(addTool, "window", "Open or close the session window ({open: true|false}), as its key does.", false,
             "{\"type\":\"object\",\"properties\":{\"open\":{\"type\":\"boolean\"}}}",
@@ -45,6 +45,30 @@ internal static class ControlTools
         Add(addTool, "test_guest_action", "TEST AID: on a guest, try what only the host may do ({action: 'load_game' | 'save'}) and report whether it was refused.", false,
             "{\"type\":\"object\",\"properties\":{\"action\":{\"type\":\"string\"}},\"required\":[\"action\"]}",
             TestGuestAction);
+        Add(addTool, "ui_tree", "TEST AID, read-only: for building this mod's UI from the game's parts. {find: text} lists loaded objects (inactive too) whose path contains it; {component: type name} those with such a component; {sprites: text} the loaded sprites whose name contains it; {path} (a path as find gives) dumps that object's subtree to {depth: 3} levels with components, rects, texts and localisation keys ({inactive: true} includes switched-off children).", true,
+            "{\"type\":\"object\",\"properties\":{\"find\":{\"type\":\"string\"},\"component\":{\"type\":\"string\"},\"sprites\":{\"type\":\"string\"},\"path\":{\"type\":\"string\"},\"depth\":{\"type\":\"integer\"},\"inactive\":{\"type\":\"boolean\"},\"limit\":{\"type\":\"integer\"}}}",
+            args =>
+            {
+                JObject json = Parse(args);
+                int limit = json.Value<int?>("limit") ?? 40;
+                if (json.Value<string>("find") is { } find)
+                {
+                    return Json(new Dictionary<string, object> { ["paths"] = UiTree.Find(find, limit) });
+                }
+
+                if (json.Value<string>("component") is { } component)
+                {
+                    return Json(new Dictionary<string, object> { ["paths"] = UiTree.WithComponent(component, limit) });
+                }
+
+                if (json.Value<string>("sprites") is { } sprites)
+                {
+                    return Json(new Dictionary<string, object> { ["sprites"] = UiTree.Sprites(sprites, limit) });
+                }
+
+                string path = json.Value<string>("path") ?? throw new ArgumentException("give {find} or {path}");
+                return Json(new Dictionary<string, object> { ["tree"] = UiTree.Dump(path, json.Value<int?>("depth") ?? 3, json.Value<bool?>("inactive") ?? false) });
+            });
     }
 
     /// <summary>The host's game writes its progress and world as it does after any change: the guests get the world again.</summary>
@@ -154,7 +178,12 @@ internal static class ControlTools
             Configs.PlayerId = id;
         }
 
-        return Json(new Dictionary<string, object> { ["name"] = Configs.PlayerName, ["port"] = Configs.Port, ["playerId"] = Configs.PlayerId });
+        if (json.Value<string>("joinAddress") is { } address)
+        {
+            Configs.JoinAddress = address;
+        }
+
+        return Json(new Dictionary<string, object> { ["name"] = Configs.PlayerName, ["port"] = Configs.Port, ["playerId"] = Configs.PlayerId, ["joinAddress"] = Configs.JoinAddress });
     }
 
     private static string Status()
@@ -207,6 +236,11 @@ internal static class ControlTools
                 ["worldsLoaded"] = session.World.WorldsLoaded,
             },
             ["world"] = WorldSyncService.Fingerprint(),
+            ["menu"] = new Dictionary<string, object>
+            {
+                ["card"] = MenuDoor.CardShown,
+                ["screenOpen"] = MenuDoor.Instance != null && MenuDoor.Instance.Popup != null && MenuDoor.Instance.Popup.Open,
+            },
         };
         return Json(status);
     }

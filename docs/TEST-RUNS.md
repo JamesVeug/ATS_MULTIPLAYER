@@ -2,6 +2,26 @@
 
 What has been seen working in the running game, newest first. Two copies on one machine through the ATS_MCP harness unless a run says otherwise (`CLAUDE.md`, Testing a change).
 
+## 2026-11-30: the Multiplayer card and screen (U-01, U-02)
+
+Game 1.11.5R, mod 0.1.0, Direct transport. Both copies started at the main menu: host instance 2 on `MCP Test Tutorial`, guest instance 3 on `MCP Test 2`. Port 7790 (7777 was held by a Tales of the Shire copy again); the guest's Join field set to `127.0.0.1:7790` beforehand (`configure {joinAddress}`), the only tool used besides pressing buttons.
+
+Seen:
+
+- **The card**: a fourth card, second in the row after Play, "Multiplayer" in the game's card font; the Options card's picture with two species crests over its medallion. Made again at each menu load (the start's reloads, the guest's profile changes).
+- **The screen**: the menu's Profiles popup's frame, header and close button, its rows copies of a profile slot: Your name, Host a session (this computer's port), Join the host at this address, a status line. Opened by the card (`ui_click "Multiplayer"`), closed by its Back (`popup_close`, through its close button's `BackableButton`, as Esc does) and by its close button. The harness lists it as a tracked popup with the Back key.
+- **A failed join**: the guest pressed Join with no host: the screen said "Could not join: … no answer from that address …" and Join was pressable again.
+- **Host**: Multiplayer, Host on the host's menu: the room opened at `192.168.68.108:7790` and the host's game went to its world map; the strip there says "Hosting a session at …".
+- **Join**: the guest pressed Join again in the same screen: its status line followed the join ("Loading the host's world map…"), then the guest stood on the host's world map. **Both copies on the same world map, hash `f2c4d37de8e80d2c`**, both listing Host and Guest. The guest left (tool) and was back on its own profile at the menu (its own hash `650a5add484b94ce`), with the card there.
+
+In the guest's log, not from this mod: a `NullReferenceException` in the game's `MenuMapGenerator.SetUpCamera` while the menu reloaded for the profile change, and a `MissingFieldException` for `RacesHUD.slots` from a patch of the API mod on `RacesHUD.SetUp` (the menu's background map).
+
+Not checked:
+
+- The card and the screen with the real mouse and keyboard: a click, typing in the two fields (the game's own profile-name field, with its `InputFieldKeysBlocker`), a real Esc.
+- The screen opening again by itself on the next menu after a join that fails once the profile has changed (`MultiplayerPopup.ReopenUntil`).
+- Another language: the screen's texts are English only.
+
 ## 2026-11-30: built from its own repository
 
 The mod moved to its own repository with the shared network code as a submodule (`UnityRealtimeNetworkService`), whose three projects are now compiled against this game's UniTask and Unity version, not the other game's. Built and deployed from here, then two copies as before (host on `MCP Test Tutorial`, guest on `MCP Test 2`): hosted, joined (the same world hash on both, `f2c4d37de8e80d2c`), the host's world sent again after a save and loaded, a guest's save refused, the host closed the session and the guest was back on its own profile.

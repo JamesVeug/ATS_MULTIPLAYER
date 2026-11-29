@@ -17,7 +17,7 @@ namespace ATS_Multiplayer;
 /// player and controlled by the host. See ATS_Multiplayer/CLAUDE.md and docs/BACKLOG.md.
 /// </summary>
 [BepInPlugin(PLUGIN_GUID, PLUGIN_NAME, PLUGIN_VERSION)]
-[BepInDependency("API", BepInDependency.DependencyFlags.SoftDependency)]
+[BepInDependency("API", BepInDependency.DependencyFlags.HardDependency)]
 public class Plugin : BaseUnityPlugin
 {
     public const string PLUGIN_GUID = "ATS.Multiplayer";
@@ -30,6 +30,7 @@ public class Plugin : BaseUnityPlugin
     {
         Log = Logger;
         Configs.Bind(Config);
+        Words.Register();
 
         // What a session that ended with the game (a crash, a kill) left behind: the host's files are of no use now
         SessionProfile.DeleteFiles();
@@ -42,6 +43,7 @@ public class Plugin : BaseUnityPlugin
 
         gameObject.AddComponent<Session>().Init(manager);
         gameObject.AddComponent<SessionWindow>();
+        gameObject.AddComponent<MenuDoor>();
         Log.LogInfo($"Multiplayer {PLUGIN_VERSION} loaded: {Configs.WindowKey} opens the session window.");
     }
 

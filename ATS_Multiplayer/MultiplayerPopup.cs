@@ -1,0 +1,375 @@
+using System;
+using Cysharp.Threading.Tasks;
+using Eremite.Sound;
+using Eremite.View;
+using Eremite.View.Popups;
+using Eremite.Voting;
+using RealtimeService.Scripts;
+using TMPro;
+using UnityEngine;
+using UnityEngine.UI;
+
+namespace ATS_Multiplayer;
+
+/// <summary>
+/// The Multiplayer screen of the main menu (docs/BACKLOG.md, U-01): the player's name, Host, and Join with the host's
+/// address. Made from the game's own parts: a copy of the menu's Profiles popup (its frame, header, close button and
+/// blend, so it opens, animates and closes as the game's popups do, Esc included through the close button's
+/// <c>BackableButton</c>), its rows copies of a profile slot (caption, text field, button).
+/// </summary>
+internal class MultiplayerPopup : Popup
+{
+    public const string ObjectName = "MultiplayerPopup";
+
+    private const float RowHeight = 80f;
+    private const float RowGap = 10f;
+
+    private TMP_Text m_NameCaption;
+    private TMP_Text m_HostCaption;
+    private TMP_Text m_JoinCaption;
+    private TMP_Text m_HostLine;
+    private TMP_Text m_Status;
+    private TMP_InputField m_Name;
+    private TMP_InputField m_Address;
+    private Button m_Host;
+    private Button m_Join;
+    private LocalizationText m_HostLabel;
+    private float m_NextRefresh;
+
+    public bool Open => content != null && IsShown();
+
+    /// <summary>
+    /// Makes the screen in the menu's canvas from its Profiles popup. Built under an inactive holder, so none of the
+    /// copied game scripts wakes before it is taken out.
+    /// </summary>
+    public static MultiplayerPopup Create(Transform canvas, ProfilesPopup profiles)
+    {
+        GameObject holder = new GameObject("MultiplayerHolder");
+        holder.SetActive(false);
+        holder.transform.SetParent(canvas, false);
+        try
+        {
+            GameObject clone = Instantiate(profiles.gameObject, holder.transform, false);
+            clone.name = ObjectName;
+            ProfilesPopup source = clone.GetComponent<ProfilesPopup>();
+            MultiplayerPopup popup = clone.AddComponent<MultiplayerPopup>();
+            popup.CopyPopupSettings(source);
+            DestroyImmediate(source);
+            popup.BuildContent();
+
+            clone.transform.SetParent(canvas, false);
+            clone.transform.SetSiblingIndex(profiles.transform.GetSiblingIndex() + 1);
+            return popup;
+        }
+        finally
+        {
+            Destroy(holder);
+        }
+    }
+
+    private void CopyPopupSettings(Popup source)
+    {
+        autoPause = source.autoPause;
+        blendClickable = source.blendClickable;
+        blendButton = source.blendButton;
+        content = source.content;
+        requestSpace = source.requestSpace;
+        requestLowerRightSpace = source.requestLowerRightSpace;
+        noAnimation = source.noAnimation;
+        posAnimDelay = source.posAnimDelay;
+        posAnimDuration = source.posAnimDuration;
+        posAnimEase = source.posAnimEase;
+        blend = source.blend;
+        blendAnimEase = source.blendAnimEase;
+        blendAnimSpeed = source.blendAnimSpeed;
+    }
+
+    private void BuildContent()
+    {
+        content.sizeDelta = new Vector2(1000f, 640f);
+
+        // The header and the close button (with the game's BackableButton: Esc presses it)
+        LocalizationText header = content.Find("HeaderText").GetComponent<LocalizationText>();
+        header.key = Words.Header;
+        Button close = content.Find("Background_04/HideButton").GetComponent<Button>();
+        close.onClick = new Button.ButtonClickedEvent();
+        close.onClick.AddListener(Hide);
+
+        // The inner frame, moved up into the room the profile tabs took
+        RectTransform frame = (RectTransform)content.Find("Frame");
+        frame.offsetMin = new Vector2(65f, 70f);
+        frame.offsetMax = new Vector2(-65f, -175f);
+
+        GameObject rows = new GameObject("Rows", typeof(RectTransform));
+        RectTransform rowsRect = (RectTransform)rows.transform;
+        rowsRect.SetParent(content, false);
+        rowsRect.anchorMin = Vector2.zero;
+        rowsRect.anchorMax = Vector2.one;
+        rowsRect.offsetMin = new Vector2(90f, 90f);
+        rowsRect.offsetMax = new Vector2(-90f, -195f);
+
+        Transform slot = content.Find("Main/Slots/ProfileSlot");
+
+        // Your name
+        Transform row = Row(slot, rowsRect, 0);
+        m_NameCaption = Caption(row);
+        m_Name = Field(row, 24);
+        m_Name.onEndEdit.AddListener(text => Configs.PlayerName = text);
+        Destroy(row.Find("Pick").gameObject);
+
+        // Host
+        row = Row(slot, rowsRect, 1);
+        m_HostCaption = Caption(row);
+        m_HostLine = Line(row);
+        Destroy(row.Find("Name").gameObject);
+        m_Host = RowButton(row, Words.HostButton, OnHost, out m_HostLabel);
+
+        // Join
+        row = Row(slot, rowsRect, 2);
+        m_JoinCaption = Caption(row);
+        m_Address = Field(row, 64);
+        m_Address.onEndEdit.AddListener(text => Configs.JoinAddress = text);
+        m_Join = RowButton(row, Words.JoinButton, OnJoin, out _);
+
+        // What is going on, or why the buttons are greyed
+        m_Status = Instantiate(slot.Find("Date").GetComponent<TMP_Text>(), rowsRect, false);
+        m_Status.name = "Status";
+        RectTransform status = m_Status.rectTransform;
+        status.anchorMin = new Vector2(0f, 1f);
+        status.anchorMax = new Vector2(1f, 1f);
+        status.pivot = new Vector2(0.5f, 1f);
+        status.anchoredPosition = new Vector2(0f, -(3f * (RowHeight + RowGap) + 4f));
+        status.sizeDelta = new Vector2(-20f, 76f);
+        m_Status.enableWordWrapping = true;
+        m_Status.alignment = TextAlignmentOptions.TopLeft;
+        m_Status.text = "";
+
+        // The profile popup's own parts go; nothing of them ever woke
+        foreach (string part in new[] { "TabsButtons", "Main", "Ironman" })
+        {
+            Transform child = content.Find(part);
+            if (child != null)
+            {
+                DestroyImmediate(child.gameObject);
+            }
+        }
+    }
+
+    /// <summary>A copy of a profile slot as a row: its background, the date line as the caption, the name field, the Pick button.</summary>
+    private static Transform Row(Transform slot, RectTransform parent, int index)
+    {
+        GameObject row = Instantiate(slot.gameObject, parent, false);
+        row.name = "Row" + index;
+        // A slot is a button (its click makes a new profile) with a sound: a row is neither
+        DestroyImmediate(row.GetComponent<ProfileSlot>());
+        DestroyImmediate(row.GetComponent<ButtonSound>());
+        DestroyImmediate(row.GetComponent<Button>());
+        foreach (string part in new[] { "Icon", "Remove", "Clear", "EmptyText" })
+        {
+            Transform child = row.transform.Find(part);
+            if (child != null)
+            {
+                DestroyImmediate(child.gameObject);
+            }
+        }
+
+        RectTransform rect = (RectTransform)row.transform;
+        rect.anchorMin = new Vector2(0f, 1f);
+        rect.anchorMax = new Vector2(1f, 1f);
+        rect.pivot = new Vector2(0.5f, 1f);
+        rect.sizeDelta = new Vector2(0f, RowHeight);
+        rect.anchoredPosition = new Vector2(0f, -index * (RowHeight + RowGap));
+        return row.transform;
+    }
+
+    private static TMP_Text Caption(Transform row)
+    {
+        TMP_Text caption = row.Find("Date").GetComponent<TMP_Text>();
+        caption.name = "Caption";
+        RectTransform rect = caption.rectTransform;
+        rect.anchorMin = rect.anchorMax = rect.pivot = new Vector2(0f, 1f);
+        rect.anchoredPosition = new Vector2(24f, -8f);
+        rect.sizeDelta = new Vector2(520f, 26f);
+        return caption;
+    }
+
+    /// <summary>A line of text where a row's field would be.</summary>
+    private static TMP_Text Line(Transform row)
+    {
+        TMP_Text template = row.Find("Name/Text Area/Text").GetComponent<TMP_Text>();
+        TMP_Text line = Instantiate(template, row, false);
+        line.name = "Line";
+        RectTransform rect = line.rectTransform;
+        rect.anchorMin = rect.anchorMax = new Vector2(0f, 1f);
+        rect.pivot = new Vector2(0f, 0.5f);
+        rect.anchoredPosition = new Vector2(24f, -52f);
+        rect.sizeDelta = new Vector2(560f, 30f);
+        line.fontSize = 17f;
+        line.enableWordWrapping = false;
+        line.overflowMode = TextOverflowModes.Ellipsis;
+        line.text = "";
+        return line;
+    }
+
+    private static TMP_InputField Field(Transform row, int limit)
+    {
+        TMP_InputField field = row.Find("Name").GetComponent<TMP_InputField>();
+        field.name = "Field";
+        field.onEndEdit = new TMP_InputField.SubmitEvent();
+        field.characterLimit = limit;
+        field.lineType = TMP_InputField.LineType.SingleLine;
+        RectTransform rect = (RectTransform)field.transform;
+        rect.anchoredPosition = new Vector2(24f, -52f);
+        rect.sizeDelta = new Vector2(560f, 32f);
+        return field;
+    }
+
+    private static Button RowButton(Transform row, string key, Action onClick, out LocalizationText label)
+    {
+        Button button = row.Find("Pick").GetComponent<Button>();
+        button.name = "Button";
+        button.onClick = new Button.ButtonClickedEvent();
+        button.onClick.AddListener(() => onClick());
+        RectTransform rect = (RectTransform)button.transform;
+        rect.anchoredPosition = new Vector2(-110f, 0f);
+        label = button.GetComponentInChildren<LocalizationText>();
+        label.key = key;
+        return button;
+    }
+
+    // ---- showing ----
+
+    /// <summary>What shows and hides: the content, as the Profiles popup's (the object itself stays active, so its Update runs).</summary>
+    public override GameObject GetMainParent() => content.gameObject;
+
+    public void Show()
+    {
+        m_Name.text = Configs.PlayerName;
+        m_Address.text = Configs.JoinAddress;
+        Refresh();
+        AnimateShow();
+    }
+
+    public override void Hide()
+    {
+        Remember();
+        base.Hide();
+    }
+
+    private void Remember()
+    {
+        if (m_Name != null)
+        {
+            Configs.PlayerName = m_Name.text;
+            Configs.JoinAddress = m_Address.text;
+        }
+    }
+
+    private void Update()
+    {
+        if (Open && Time.realtimeSinceStartup >= m_NextRefresh)
+        {
+            Refresh();
+        }
+    }
+
+    private void Refresh()
+    {
+        m_NextRefresh = Time.realtimeSinceStartup + 0.2f;
+        Session session = Session.Instance;
+        if (session == null)
+        {
+            return;
+        }
+
+        m_NameCaption.text = Words.Get(Words.NameCaption);
+        m_HostCaption.text = Words.Get(Words.HostCaption);
+        m_JoinCaption.text = Words.Get(Words.JoinCaption);
+        m_HostLine.text = session.IsHost ? Words.Get(Words.Hosting, session.RoomName) : Words.Get(Words.HostDescription, Configs.Port);
+
+        string hostLabel = session.IsHost ? Words.CloseButton : Words.HostButton;
+        if (m_HostLabel.key != hostLabel)
+        {
+            m_HostLabel.key = hostLabel;
+            m_HostLabel.SetText();
+        }
+
+        string whyNotHost = session.WhyNot(hosting: true);
+        string whyNotJoin = session.WhyNot(hosting: false);
+        m_Host.interactable = session.IsHost ? !session.Busy : whyNotHost == null;
+        m_Join.interactable = whyNotJoin == null;
+        m_Name.interactable = !session.InRoom && !session.Busy;
+        m_Address.interactable = !session.InRoom && !session.Busy;
+
+        bool fresh = session.Notice.Length > 0 && Time.realtimeSinceStartup - session.NoticeAt < 60f;
+        if (session.Busy)
+        {
+            m_Status.text = SessionWindow.StatusLine(session);
+        }
+        else if (fresh)
+        {
+            m_Status.text = session.Notice;
+        }
+        else if (!session.InRoom && whyNotHost != null)
+        {
+            m_Status.text = Words.Get(Words.NotNow, whyNotHost);
+        }
+        else
+        {
+            m_Status.text = "";
+        }
+    }
+
+    private void OnHost()
+    {
+        Remember();
+        if (Session.Instance.IsHost)
+        {
+            Session.Instance.Leave().Forget();
+        }
+        else
+        {
+            HostAndOpenWorldMap().Forget();
+        }
+
+        Refresh();
+    }
+
+    /// <summary>
+    /// Hosts from the menu, then goes to this profile's world map, which is what the guests are shown (U-02). If the
+    /// session cannot be opened the player stays in the screen with the reason. A settlement in progress is not carried
+    /// on yet (L-03): the host goes to the world map all the same.
+    /// </summary>
+    private static async UniTaskVoid HostAndOpenWorldMap()
+    {
+        Result result = await Session.Instance.Host();
+        if (result.Successful && GameState.Current == GameState.Phase.Menu)
+        {
+            Plugin.Log.LogInfo("[Session] Hosting from the main menu: going to the world map.");
+            GameState.Main.LoadWorldMap().Forget();
+        }
+    }
+
+    private void OnJoin()
+    {
+        Remember();
+        JoinFromScreen(m_Address.text).Forget();
+        Refresh();
+    }
+
+    /// <summary>
+    /// Until when (Time.realtimeSinceStartup) the screen opens again by itself on the next main menu: a join from it
+    /// failed after the game had changed to the session's profile, so the menu it was pressed in is gone, and the player
+    /// is shown why there, with another try (U-02).
+    /// </summary>
+    public static float ReopenUntil { get; set; } = -1f;
+
+    private static async UniTaskVoid JoinFromScreen(string address)
+    {
+        Result result = await Session.Instance.Join(address);
+        if (!result.Successful && (SessionProfile.Active || SessionProfile.Changing))
+        {
+            ReopenUntil = Time.realtimeSinceStartup + 120f;
+        }
+    }
+}

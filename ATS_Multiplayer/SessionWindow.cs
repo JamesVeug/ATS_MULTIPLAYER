@@ -339,8 +339,10 @@ internal class SessionWindow : MonoBehaviour
         bool inRoom = session.InRoom;
         bool settled = phase is GameState.Phase.Menu or GameState.Phase.WorldMap;
 
-        // Nothing over the loading screen; in a settlement only the window itself, by its key (and the strip in a session)
-        m_Strip.SetActive(settled || (inRoom && phase == GameState.Phase.Game));
+        // Nothing over the loading screen; in a settlement only the window itself, by its key (and the strip in a session);
+        // in the main menu the Multiplayer card is the way in (the window still opens by its key)
+        bool menuCard = phase == GameState.Phase.Menu && MenuDoor.CardShown;
+        m_Strip.SetActive((settled && !menuCard) || (inRoom && phase == GameState.Phase.Game));
         m_Panel.SetActive(m_Open && phase != GameState.Phase.Loading && phase != GameState.Phase.Starting);
 
         List<IPlayer> players = session.Players();
@@ -381,7 +383,7 @@ internal class SessionWindow : MonoBehaviour
         ((RectTransform)m_Panel.transform).sizeDelta = new Vector2(Width, bottom + (session.Notice.Length > 0 ? 64f : 8f));
     }
 
-    private static string StatusLine(Session session)
+    public static string StatusLine(Session session)
     {
         if (session.Busy)
         {

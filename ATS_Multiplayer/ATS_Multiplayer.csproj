@@ -37,7 +37,10 @@
         <Reference Include="$(ATSManaged)/Unity.TextMeshPro.dll" Private="false" />
         <Reference Include="$(ATSManaged)/UniTask.dll" Private="false" />
         <Reference Include="$(ATSManaged)/UniRx.dll" Private="false" />
+        <Reference Include="$(ATSManaged)/DOTween.dll" Private="false" />
         <Reference Include="$(ATSManaged)/Unity.InputSystem.dll" Private="false" />
+        <!-- The user's ATS API mod (texts, and more to come), from the mod manager's profile -->
+        <Reference Include="$(ATSProfilePath)/BepInEx/plugins/ATS_API_Devs-API/API.dll" Private="false" />
     </ItemGroup>
 
     <!-- The shared network code (the UnityRealtimeNetworkService submodule): the transports and their contracts as
