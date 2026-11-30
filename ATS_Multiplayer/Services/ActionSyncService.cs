@@ -1,0 +1,295 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Text;
+using Newtonsoft.Json;
+using Newtonsoft.Json.Linq;
+using RealtimeService;
+using RealtimeService.Events;
+using RealtimeService.Scenes;
+using RealtimeService.Scripts;
+using RealtimeService.Service;
+using UnityEngine;
+
+namespace ATS_Multiplayer.Services;
+
+/// <summary>
+/// C-01, the request round: a guest's action in the host's settlement is a request to the host (<see cref="ActionRequestNetworkEvent"/>:
+/// its kind and what it acts on, by what both games know: ids, fields, model names). The host checks it and does it with
+/// the game's own code, as that player would on the host's game, or refuses it with the game's reason; it answers the
+/// asker (<see cref="ActionAnswerNetworkEvent"/>). What the action changed reaches every game as state (R-04 on); a
+/// guest's game never changes the settlement itself (<see cref="GuestActions"/> stops it). While it waits the guest's
+/// session strip says what was asked; a refusal is said in its news with the failed sound.
+/// </summary>
+internal class ActionSyncService : ANetworkService
+{
+    public override ServiceTypes ServiceType => AtsPackets.ActionSyncService;
+
+    private const byte Layout = 1;
+
+    /// <summary>Seconds a guest waits for the host's answer before saying it did not come.</summary>
+    private const float AnswerTimeout = 10f;
+
+    public static ActionSyncService Instance { get; private set; }
+
+    /// <summary>The host's handlers by kind: what the request acts on in, null when done or the game's reason it was not.</summary>
+    private static readonly Dictionary<string, Func<JObject, string>> s_Handlers = new();
+
+    public static void Handle(string kind, Func<JObject, string> handler) => s_Handlers[kind] = handler;
+
+    private sealed class Pending
+    {
+        public string Kind;
+        public string Label;
+        public float Since;
+    }
+
+    private readonly Dictionary<int, Pending> m_Pending = new();
+    private int m_NextId = 1;
+
+    // Counts for the report
+    private int m_Asked;
+    private int m_Done;
+    private int m_Refused;
+    private int m_TimedOut;
+    private int m_HostDone;
+    private int m_HostRefused;
+    private string m_LastAnswer = "";
+    private readonly Dictionary<string, int> m_ByKind = new();
+
+    protected override void Awake()
+    {
+        base.Awake();
+        Instance = this;
+    }
+
+    protected override void StartListeningForPackets()
+    {
+        OnPreSendPacket<ActionRequestNetworkEvent>(_ => true);
+        OnReceivedPacket<ActionRequestNetworkEvent>(OnRequest);
+        OnPreSendPacket<ActionAnswerNetworkEvent>(_ => true);
+        OnReceivedPacket<ActionAnswerNetworkEvent>(OnAnswer);
+    }
+
+    public override void GetSyncPacketData(BinaryWriter writer) => writer.Write(Layout);
+
+    public override bool SyncUsingPacketDataFromHost(BinaryReader reader)
+    {
+        if (reader.ReadByte() != Layout)
+        {
+            LogError("The host's actions are of another layout: the host runs another version of the mod.");
+            return false;
+        }
+
+        return true;
+    }
+
+    // ---- a guest ----
+
+    /// <summary>A guest: asks the host to do <paramref name="kind"/> (in words, <paramref name="label"/>). False when there is no host to ask.</summary>
+    public bool Ask(string kind, JObject args, string label)
+    {
+        IPlayer host = m_RealtimeLayer.HasJoinedRoom ? m_RealtimeLayer.GetHostPlayer() : null;
+        string key = SettlementSyncService.SettlementKey();
+        if (host == null || key == null || m_RealtimeLayer.LocalPlayerIsHost)
+        {
+            return false;
+        }
+
+        int id = m_NextId++;
+        m_Pending[id] = new Pending { Kind = kind, Label = label, Since = Time.unscaledTime };
+        m_Asked++;
+        m_ByKind[kind] = (m_ByKind.TryGetValue(kind, out int n) ? n : 0) + 1;
+        Session.Trace($"Asking the host: {label} ({kind} {args.ToString(Formatting.None)}).");
+        Session.Tell($"Waiting for the host: {label}…");
+        m_RealtimeLayer.SendCustomPacket(AtsPackets.ActionRequest, new ActionRequestNetworkEvent(m_NetworkDispatcher.CreatePacket(), key, id, kind, args.ToString(Formatting.None)).Serialize(), host.ActorID);
+        return true;
+    }
+
+    private void OnAnswer(ActionAnswerNetworkEvent answer)
+    {
+        if (m_RealtimeLayer.LocalPlayerIsHost || !m_Pending.TryGetValue(answer.Id, out Pending pending))
+        {
+            return;
+        }
+
+        m_Pending.Remove(answer.Id);
+        if (answer.Done)
+        {
+            m_Done++;
+            m_LastAnswer = $"done: {pending.Label}";
+            Session.Tell($"The host did it: {pending.Label}.");
+            return;
+        }
+
+        m_Refused++;
+        m_LastAnswer = $"refused: {pending.Label}: {answer.Reason}";
+        GuestActions.SayRefused($"{Capital(pending.Label)}: {answer.Reason}");
+    }
+
+    private void Update()
+    {
+        if (m_Pending.Count == 0)
+        {
+            return;
+        }
+
+        foreach (KeyValuePair<int, Pending> late in m_Pending.Where(p => Time.unscaledTime - p.Value.Since > AnswerTimeout).ToList())
+        {
+            m_Pending.Remove(late.Key);
+            m_TimedOut++;
+            m_LastAnswer = $"no answer: {late.Value.Label}";
+            GuestActions.SayRefused($"The host did not answer: {late.Value.Label}.");
+        }
+    }
+
+    // ---- the host ----
+
+    private void OnRequest(ActionRequestNetworkEvent request)
+    {
+        if (!m_RealtimeLayer.LocalPlayerIsHost)
+        {
+            return;
+        }
+
+        IPlayer asker = request.Packet.OriginalSender ?? request.Packet.Sender;
+        string reason;
+        if (request.SettlementKey != SettlementSyncService.SettlementKey())
+        {
+            reason = "the host is no longer in that settlement";
+        }
+        else if (!s_Handlers.TryGetValue(request.Kind, out Func<JObject, string> handler))
+        {
+            reason = "this game's host does not know that action";
+        }
+        else
+        {
+            try
+            {
+                reason = handler(JObject.Parse(request.Args));
+            }
+            catch (Exception e)
+            {
+                LogError($"The action {request.Kind} {request.Args} asked by {asker?.Name} failed: {e}");
+                reason = "it failed on the host's game";
+            }
+        }
+
+        if (reason == null)
+        {
+            m_HostDone++;
+        }
+        else
+        {
+            m_HostRefused++;
+        }
+
+        m_LastAnswer = $"{asker?.Name} {request.Kind}: {reason ?? "done"}";
+        Session.Trace($"{asker?.Name} asked {request.Kind} {request.Args}: {reason ?? "done"}.");
+        if (asker != null)
+        {
+            m_RealtimeLayer.SendCustomPacket(AtsPackets.ActionAnswer, new ActionAnswerNetworkEvent(m_NetworkDispatcher.CreatePacket(), request.Id, reason == null, reason ?? "").Serialize(), asker.ActorID);
+        }
+    }
+
+    private static string Capital(string text) => string.IsNullOrEmpty(text) ? text : char.ToUpperInvariant(text[0]) + text.Substring(1);
+
+    public Dictionary<string, object> Report() => new()
+    {
+        ["asked"] = m_Asked,
+        ["done"] = m_Done,
+        ["refusedByHost"] = m_Refused,
+        ["noAnswer"] = m_TimedOut,
+        ["waiting"] = m_Pending.Values.Select(p => p.Label).ToList(),
+        ["askedByKind"] = m_ByKind.ToDictionary(p => p.Key, p => (object)p.Value),
+        ["hostDid"] = m_HostDone,
+        ["hostRefused"] = m_HostRefused,
+        ["last"] = m_LastAnswer,
+        ["handlers"] = s_Handlers.Keys.OrderBy(k => k).ToList(),
+    };
+}
+
+/// <summary>C-01: a guest asks the host to do an action (guest to host). Not sequenced: answered by id.</summary>
+internal readonly struct ActionRequestNetworkEvent : INetworkEvent
+{
+    public PacketCodes PacketCode => AtsPackets.ActionRequest;
+
+    public readonly Packet Packet;
+    public readonly string SettlementKey;
+    public readonly int Id;
+    public readonly string Kind;
+    public readonly string Args;
+
+    public ActionRequestNetworkEvent(Packet packet, BinaryReader reader)
+    {
+        Packet = packet;
+        SettlementKey = reader.ReadString();
+        Id = reader.ReadInt32();
+        Kind = reader.ReadString();
+        Args = reader.ReadString();
+    }
+
+    public ActionRequestNetworkEvent(Packet packet, string settlementKey, int id, string kind, string args)
+    {
+        Packet = packet;
+        SettlementKey = settlementKey ?? "";
+        Id = id;
+        Kind = kind ?? "";
+        Args = args ?? "{}";
+    }
+
+    public byte[] Serialize()
+    {
+        using MemoryStream stream = new MemoryStream();
+        using (BinaryWriter writer = new BinaryWriter(stream, Encoding.UTF8, true))
+        {
+            writer.Write(SettlementKey);
+            writer.Write(Id);
+            writer.Write(Kind);
+            writer.Write(Args);
+        }
+
+        return stream.ToArray();
+    }
+}
+
+/// <summary>C-01: the host's answer to a guest's request: done, or the reason it was not (host to the asker).</summary>
+internal readonly struct ActionAnswerNetworkEvent : INetworkEvent
+{
+    public PacketCodes PacketCode => AtsPackets.ActionAnswer;
+
+    public readonly Packet Packet;
+    public readonly int Id;
+    public readonly bool Done;
+    public readonly string Reason;
+
+    public ActionAnswerNetworkEvent(Packet packet, BinaryReader reader)
+    {
+        Packet = packet;
+        Id = reader.ReadInt32();
+        Done = reader.ReadBoolean();
+        Reason = reader.ReadString();
+    }
+
+    public ActionAnswerNetworkEvent(Packet packet, int id, bool done, string reason)
+    {
+        Packet = packet;
+        Id = id;
+        Done = done;
+        Reason = reason ?? "";
+    }
+
+    public byte[] Serialize()
+    {
+        using MemoryStream stream = new MemoryStream();
+        using (BinaryWriter writer = new BinaryWriter(stream, Encoding.UTF8, true))
+        {
+            writer.Write(Id);
+            writer.Write(Done);
+            writer.Write(Reason);
+        }
+
+        return stream.ToArray();
+    }
+}

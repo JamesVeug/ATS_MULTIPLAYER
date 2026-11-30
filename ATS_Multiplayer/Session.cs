@@ -43,6 +43,7 @@ internal class Session : MonoBehaviour
     public ClockSyncService Clock { get; private set; }
     public ActorSyncService Actors { get; private set; }
     public NewsSyncService News { get; private set; }
+    public ActionSyncService Actions { get; private set; }
     public RealtimeConnectionController Connection => m_Connection;
 
     public bool InRoom => m_Layer != null && m_Layer.HasJoinedRoom;
@@ -62,6 +63,7 @@ internal class Session : MonoBehaviour
         Clock = manager.GetComponent<ClockSyncService>();
         Actors = manager.GetComponent<ActorSyncService>();
         News = manager.GetComponent<NewsSyncService>();
+        Actions = manager.GetComponent<ActionSyncService>();
         m_Connection.RoomEndedByHost += _ => Tell("The host ended the session.");
     }
 
@@ -288,7 +290,8 @@ internal class Session : MonoBehaviour
             return;
         }
 
-        if (Time.realtimeSinceStartup - m_StrandedSince > 1f && GameState.Current is GameState.Phase.Menu or GameState.Phase.WorldMap)
+        // L-03: from the host's settlement too (a guest that left while in it), by way of the main menu
+        if (Time.realtimeSinceStartup - m_StrandedSince > 1f && GameState.Current is GameState.Phase.Menu or GameState.Phase.WorldMap or GameState.Phase.Game)
         {
             ReturnHome().Forget();
         }
@@ -300,6 +303,14 @@ internal class Session : MonoBehaviour
         try
         {
             Plugin.Log.LogInfo("[Session] No longer in a session: going back to this player's own profile.");
+            if (GameState.Current == GameState.Phase.Game)
+            {
+                // Out of the host's settlement first: the game changes profile from the main menu only (nothing is saved:
+                // a guest's game writes no save on the session profile)
+                await GameState.Main.LoadMenu();
+                await SessionProfile.WaitFor(() => GameState.Current == GameState.Phase.Menu, 120f);
+            }
+
             bool home = await SessionProfile.Exit();
             if (home)
             {

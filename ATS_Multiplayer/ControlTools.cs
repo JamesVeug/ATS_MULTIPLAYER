@@ -99,6 +99,8 @@ internal static class ControlTools
 
                 return Json(Session.Instance.State.Report(json.Value<bool?>("detail") ?? false));
             });
+        Add(addTool, "guest_actions", "C-01: what a guest's player may do in the host's settlement: the game methods guarded (the audit), those asked of the host now and those refused by name, what was asked, done and refused on each side.", true,
+            null, _ => Json(GuestActions.Report()));
         Add(addTool, "test_state_damage", "TEST AID (R-13), on a guest in the host's settlement: changes one part of this game's state by hand, as a fault would ({part}: gameObjectives, goods, hostility, effects or buildings); the checks find it within seconds and put it right with the host's part, written in place (state_sync: repairs).", false,
             "{\"type\":\"object\",\"properties\":{\"part\":{\"type\":\"string\"}},\"required\":[\"part\"]}",
             args => Json(new Dictionary<string, object> { ["done"] = Session.Instance.State.TestDamage(Parse(args).Value<string>("part")) }));

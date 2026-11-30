@@ -87,6 +87,39 @@ A service that keeps something of its own beside the state (a list made from it 
 - **Villagers and automatons** (R-08): one who arrived on the host is made from its state (`Restore`), registered with the views told only, and hidden until its first position comes; a species new to the settlement is revealed as the game's arrival reveals it (the species bar adds its row). One who died or left is taken out of the services' lists (the views told), its routines stopped, and destroyed (after the game's dying animation when it died); its brain is not killed, which would pop the state's task stack and cancel its tasks (giving goods back). A change of job moves it between the professions' lists; what it carries is shown or put away. When its task stack changed, its brain is made again from it as the game's load restores it, so its panel and its worker slot read the host's task, icon and progress (the guest never runs those tasks). Its behaviour is set up anew each time, since its tasks find their workplace as they are set up (a workshop's production task keeps the workshop, which may have been made on the guest since: R-09), and a stack its behaviour cannot restore whole is left empty, never half made, and tried again at the next write of the actors (its task can name what another part has not brought yet: a camp's production for the worker); a second failure is counted. Automatons and the game's NPCs (an effect's) are made and removed the same way; one whose view lacks the model parts the game's show and hide expect (the hauler cart) is shown and hidden by its renderers.
 - **The puppets** (`Services/ActorSyncService.cs`): five times a second the host sends each villager's and automaton's position, rotation, whether it is shown (a villager inside a building is hidden) and its animator's flags (`ActorMotion`, packet 158, unreliable: a lost one is replaced by the next; 41 bytes each, 28 to a packet). A guest plays them back a moment behind the host (one and a half times the gap between two samples, so it always has a sample on each side), between the two samples around that moment; the walking animation follows the speed the guest moves it at (`Actor.LateUpdate`). The game writes the position back into the state each frame, so the state's positions are the host's a moment late.
 
+## The same picture (L-02)
+
+`SameLooks.cs`. A map object takes its look as it is made: a deposit's, lake's or spring's variant from the map's generator (`MapGenerationService.MapRandom`: seeded while a new settlement is generated, unseeded on a load, so the variant is any), and every tree's, ore's, deposit's, lake's and spring's scale, offset and turn from Unity's generator in its view's set-up (seeded only while generating). A tree's variant is in the state (`prefabIndex`). So two games, and one game loading twice, showed a different forest. In a session (hosting or joined) both generators are seeded for each object from the settlement's seed, the kind of object and its field, around its `SetUp` and the loader's pick of its variant, and given back as they were after it: every game draws the same look for the same object, and what else draws from them is not changed. Out of a session the game is left as it is. Not covered: a farm's plants' turn (`PlantView`) and the few building parts with a random material (`RandomMaterial`).
+
+## Joining a settlement that runs (L-03)
+
+A join's snapshot already carries the host's settlement when the host is in one (`WorldSyncService`, as L-01 sends it at the start), so a guest that joins late loads it from its menu as at the start, reports it loaded, and gets every part whole (R-04): the changes made meanwhile come with them. The same is a rejoin. A guest that leaves from inside the host's settlement is taken out of it to the main menu and back to its own profile (`Session.ReturnHome`), as from the world map.
+
+## A guest's actions (C-01)
+
+`GuestActions.cs`, `Services/ActionSyncService.cs`. A guest's game never changes the host's settlement by itself.
+
+- **The request round.** A guest's action is asked of the host (`ActionRequest`, packet 161: its kind and what it acts on, by what both games know: a building's id, a recipe's model). The host does it with the game's own code, as the player would on the host's game, after the game's own check, or refuses it with the reason (`ActionAnswer`, 162, to the asker only). What changed comes back as state. While waiting, the guest's session strip says "Waiting for the host: …"; a refusal, or no answer within 10 s, is said in its news with the failed sound. Shared this way now: a building put to sleep or woken, a recipe switched on or off (every building with recipes), a camp's mode.
+- **The audit** (`GuestActions.Inventory`, 2026-11-30): every game method a click in a settlement calls to change it, found from the harness's tools (which act through the game's own handlers) and the panels', HUD's and popups' code: 147 methods, each with the backlog item that will share it. On a guest each is stopped before it runs: asked of the host when shared, otherwise refused by name ("Only the host can assign a worker for now."). Where a click and the harness reach the change by different paths (a worker slot's handler, the villagers service), both are guarded. Opening the blueprints' popup checks its options and redraws a bad one: stopped silently on a guest. The guest's own simulation never calls these methods (R-02's gates); the host's state written and its hooks run as this mod's own code (`GuestActions.Allowed`), never as a guest's action.
+
+| Shared by | What a guest is refused until then |
+|---|---|
+| C-02 | placing a building (the build menu's placing) |
+| C-03 | laying roads and fields, removing a building, deposit, lake or spring, moving, turning or mirroring a building, a site's priority |
+| C-04 | workers: a slot's race, freeing one or all, the woodcutters' buttons |
+| C-05 | a recipe's priority, limits, ingredients, global limits, the fishing bait, a house's places, an institution's goods |
+| C-06 | deliveries, goods taken out, storage limits, tracked goods, the haulers |
+| C-07 | marking trees, deposits' and lakes' priorities, a lake's nets and goods |
+| C-08 | a glade event's decision, goods, rewards, start and cancel |
+| C-09 | delivering and tracking orders, the hearth's fuels and sacrifices |
+| C-10 | trading, calling and assaulting the trader, trade routes |
+| C-11 | consumption, favouring a species, rain engines and fuel rods, payments, cycle abilities, the blight post's limit |
+| C-12 | building upgrades, ports, altars, seals, the black market, shrines, the perk crafter, the poro |
+| V-02 to V-05 | the picks: cornerstones, blueprints and wildcards, newcomers, orders |
+| E-02 | abandoning the settlement |
+
+Not guarded: drawing an order slot's options (`OrdersService.GetPicksFor`, V-05), which the order popup does as it opens and writes into the guest's orders (the next check puts it right); placing through the harness's `build_place`, which reaches the building's own placing (`ManualPlacingFinished`, shared with roads and fields: stopping it there would leave the plan on the ground; C-02). The game speed is R-03's.
+
 ## What happened (R-12)
 
 `Services/NewsSyncService.cs`, `Patches/News_Patches.cs`.

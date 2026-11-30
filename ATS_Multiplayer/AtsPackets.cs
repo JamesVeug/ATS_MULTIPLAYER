@@ -43,6 +43,12 @@ internal static class AtsPackets
     /// <summary>R-13: the host's hash of one part of its settlement at a version, for a guest to check its own against (to the guests).</summary>
     public const PacketCodes StateCheck = (PacketCodes)160;
 
+    /// <summary>C-01: a guest asks the host to do an action in its settlement (to the host).</summary>
+    public const PacketCodes ActionRequest = (PacketCodes)161;
+
+    /// <summary>C-01: the host's answer to a guest's request: done, or why not (to the asker).</summary>
+    public const PacketCodes ActionAnswer = (PacketCodes)162;
+
     /// <summary>The service that carries the host's profile (progress and world map) to a guest.</summary>
     public const ANetworkService.ServiceTypes WorldSyncService = (ANetworkService.ServiceTypes)100;
 
@@ -60,4 +66,7 @@ internal static class AtsPackets
 
     /// <summary>R-12: the host's news on every guest.</summary>
     public const ANetworkService.ServiceTypes NewsSyncService = (ANetworkService.ServiceTypes)105;
+
+    /// <summary>C-01: guests' actions as requests the host does or refuses.</summary>
+    public const ANetworkService.ServiceTypes ActionSyncService = (ANetworkService.ServiceTypes)106;
 }

@@ -395,7 +395,11 @@ internal class StateSyncService : ANetworkService
         }
 
         SyncMeter.Received(changed.Size);
-        SyncMeter.Measure("state", () => WriteStatePart(changed));
+        // The host's state written, and what the hooks do with it: this mod's own code, never a guest's action (C-01)
+        using (GuestActions.Allowed())
+        {
+            SyncMeter.Measure("state", () => WriteStatePart(changed));
+        }
     }
 
     private void WriteStatePart(StatePartNetworkEvent changed)
@@ -607,6 +611,8 @@ internal class StateSyncService : ANetworkService
             ["lastRepair"] = m_LastRepair,
             ["news"] = Session.Instance.News?.Report(),
             ["meter"] = SyncMeter.Report(),
+            ["looksSeeded"] = SameLooks.Seeded,
+            ["actions"] = GuestActions.Report(),
             ["objects"] = GuestObjects.Report(),
             ["mapMembersMs"] = (StateParts.Find("world") as MapPart)?.MemberMs,
             ["puppets"] = Session.Instance.Actors.Report(),

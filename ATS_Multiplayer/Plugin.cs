@@ -34,7 +34,9 @@ public class Plugin : BaseUnityPlugin
 
         // What a session that ended with the game (a crash, a kill) left behind: the host's files are of no use now
         SessionProfile.DeleteFiles();
-        Harmony.CreateAndPatchAll(typeof(Plugin).Assembly, PLUGIN_GUID);
+        Harmony harmony = Harmony.CreateAndPatchAll(typeof(Plugin).Assembly, PLUGIN_GUID);
+        // C-01: every game method a click in a settlement calls to change it, stopped on a guest
+        GuestActions.Patch(harmony);
 
         // The dispatcher reads the list of event types as it is created
         NetworkEventDispatcher.RegisterNetworkEvents(typeof(Plugin).Assembly);
@@ -105,6 +107,9 @@ public class Plugin : BaseUnityPlugin
             // What happened (R-12) and the guests' checks of their state (R-13)
             new(AtsPackets.News, Authority.OnlyHost, SequencedType.None),
             new(AtsPackets.StateCheck, Authority.OnlyHost, SequencedType.None),
+            // A guest's actions, asked of the host (C-01)
+            new(AtsPackets.ActionRequest, Authority.Everyone, SequencedType.None),
+            new(AtsPackets.ActionAnswer, Authority.OnlyHost, SequencedType.None),
         };
         dispatcher.PacketDatabase = packets;
 
@@ -115,6 +120,7 @@ public class Plugin : BaseUnityPlugin
         root.AddComponent<ClockSyncService>();
         root.AddComponent<ActorSyncService>();
         root.AddComponent<NewsSyncService>();
+        root.AddComponent<ActionSyncService>();
         return manager;
     }
 
