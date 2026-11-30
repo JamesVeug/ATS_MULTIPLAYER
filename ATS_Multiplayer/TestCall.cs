@@ -1,0 +1,209 @@
+using System;
+using System.Collections;
+using System.Collections.Generic;
+using System.Linq;
+using System.Reflection;
+using Eremite.Buildings;
+using Eremite.Controller;
+using Eremite.MapObjects;
+using Eremite.Model;
+using Eremite.Services;
+using Newtonsoft.Json;
+using Newtonsoft.Json.Linq;
+using UnityEngine;
+
+namespace ATS_Multiplayer;
+
+/// <summary>
+/// TEST AID (C-05 on): one of the game's own methods called on this game as a click calls it, for what the harness has no
+/// tool for or reaches another way (it writes a recipe's priority and ingredients itself). On a guest the call meets the
+/// guard a click meets (<see cref="GuestActions"/>): asked of the host or refused. See the tool's description for the
+/// targets and arguments.
+/// </summary>
+internal static class TestCall
+{
+    public const string Description =
+        "TEST AID (C-05 on), in a settlement: calls one of the game's own methods as a click calls it, for what the harness has no tool for. " +
+        "{on: 'building' | 'storage' (a building's product storage) | 'service' (name: a property of the game's services, e.g. StoragePrefsService) | " +
+        "'panel' (name: a UI component's full type name; the first active one ({includeInactive: true}: or not), or the one whose fields match {match: {'state.model': '...'}}) | " +
+        "'lake' | 'deposit' | 'tree' (by x, y), id, x, y, name, match, method, args}. Each argument by its parameter's type: a number, bool or string " +
+        "(an enum by name), {good, amount}, {recipe: model} (of building id), {ingredient: good, recipe, set?} (of building id), {delivery: good} " +
+        "(of building id), {building: id}, {deposit: [x, y]}, {lake: [x, y]}, {institutionRecipe: index}. Returns what the method returned; " +
+        "on a guest see guest_actions for what was asked.";
+
+    private static IGameServices Services => GameController.Instance?.GameServices ?? throw new InvalidOperationException("this game is in no settlement");
+
+    public static string Call(string json)
+    {
+        JObject args = string.IsNullOrWhiteSpace(json) ? new JObject() : JObject.Parse(json);
+        object target = Target(args);
+        string name = args.Value<string>("method") ?? throw new ArgumentException("give {method}");
+        JArray values = args["args"] as JArray ?? new JArray();
+        MethodInfo method = Hierarchy(target.GetType()).SelectMany(t => t.GetMethods(BindingFlags.Instance | BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.DeclaredOnly))
+                                .Where(m => m.Name == name && m.GetParameters().Count(p => !p.IsOptional) <= values.Count && m.GetParameters().Length >= values.Count)
+                                .OrderBy(m => m.GetParameters().Length)
+                                .FirstOrDefault()
+                            ?? throw new ArgumentException($"{target.GetType().Name} has no method {name} taking {values.Count} argument(s)");
+        int? id = args.Value<int?>("id");
+        ParameterInfo[] parameters = method.GetParameters();
+        object[] arguments = parameters.Select((p, i) => i < values.Count ? Convert(values[i], p.ParameterType, id) : p.DefaultValue).ToArray();
+        object result;
+        try
+        {
+            result = method.Invoke(method.IsStatic ? null : target, arguments);
+        }
+        catch (TargetInvocationException e)
+        {
+            throw new InvalidOperationException($"{target.GetType().Name}.{name} threw: {e.InnerException?.Message}");
+        }
+
+        return JsonConvert.SerializeObject(new Dictionary<string, object>
+        {
+            ["called"] = $"{target.GetType().Name}.{name}",
+            ["returned"] = result?.ToString(),
+            ["guest"] = GuestSimulation.Off,
+        });
+    }
+
+    /// <summary>A type and its bases, the type's own first (a panel's handler is often its base class's private method).</summary>
+    private static IEnumerable<Type> Hierarchy(Type type)
+    {
+        for (Type t = type; t != null && t != typeof(object); t = t.BaseType)
+        {
+            yield return t;
+        }
+    }
+
+    private static object Target(JObject args)
+    {
+        switch (args.Value<string>("on"))
+        {
+            case "building":
+                return Building(args.Value<int>("id"));
+            case "storage":
+                return (Building(args.Value<int>("id")) as ProductionBuilding)?.ProductionStorage ?? throw new ArgumentException("that building has no product storage");
+            case "service":
+            {
+                string name = args.Value<string>("name");
+                PropertyInfo property = typeof(IGameServices).GetProperty(name ?? "") ?? throw new ArgumentException($"no game service {name}");
+                return property.GetValue(Services) ?? throw new InvalidOperationException($"{name} is not up");
+            }
+            case "panel":
+            {
+                string name = args.Value<string>("name");
+                Type type = HarmonyLib.AccessTools.TypeByName(name ?? "") ?? throw new ArgumentException($"no type {name}");
+                JObject match = args["match"] as JObject;
+                bool inactive = args.Value<bool?>("includeInactive") == true;
+                return Resources.FindObjectsOfTypeAll(type).OfType<Component>()
+                           .Where(c => c.gameObject.scene.IsValid() && (inactive || c.gameObject.activeInHierarchy))
+                           .FirstOrDefault(c => match == null || match.Properties().All(p => Equals(Path(c, p.Name)?.ToString(), p.Value.ToString())))
+                       ?? throw new InvalidOperationException($"no active {type.Name}{(match != null ? " matching " + match.ToString(Formatting.None) : "")} (open its panel first)");
+            }
+            case "lake":
+                return ((LakesService)Services.LakesService).Lakes.TryGetValue(Field(args), out Lake lake) ? lake : throw new ArgumentException("no lake there");
+            case "deposit":
+                return ((DepositsService)Services.DepositsService).Deposits.TryGetValue(Field(args), out ResourceDeposit deposit) ? deposit : throw new ArgumentException("no deposit there");
+            case "tree":
+                return ((ResourcesService)Services.ResourcesService).NaturalResources.TryGetValue(Field(args), out NaturalResource tree) ? tree : throw new ArgumentException("no tree there");
+            default:
+                throw new ArgumentException("on: building, storage, service, panel, lake, deposit or tree");
+        }
+    }
+
+    private static Vector2Int Field(JObject args) => new(args.Value<int>("x"), args.Value<int>("y"));
+
+    private static Building Building(int id) => Services.BuildingsService.Buildings.TryGetValue(id, out Building building) ? building : throw new ArgumentException($"no building {id}");
+
+    /// <summary>A member path (fields or properties, dotted) read from an object.</summary>
+    private static object Path(object from, string path)
+    {
+        foreach (string part in path.Split('.'))
+        {
+            if (from == null)
+            {
+                return null;
+            }
+
+            Type type = from.GetType();
+            FieldInfo field = HarmonyLib.AccessTools.Field(type, part);
+            PropertyInfo property = field == null ? HarmonyLib.AccessTools.Property(type, part) : null;
+            from = field != null ? field.GetValue(from) : property?.GetValue(from);
+        }
+
+        return from;
+    }
+
+    private static object Convert(JToken value, Type type, int? id)
+    {
+        if (value is JObject spec)
+        {
+            if (spec["good"] != null && type == typeof(Good))
+            {
+                return new Good(spec.Value<string>("good"), spec.Value<int?>("amount") ?? 1);
+            }
+
+            if (spec["building"] != null)
+            {
+                return Building(spec.Value<int>("building"));
+            }
+
+            if (spec["deposit"] is JArray d)
+            {
+                return ((DepositsService)Services.DepositsService).Deposits[new Vector2Int(d.Value<int>(0), d.Value<int>(1))];
+            }
+
+            if (spec["lake"] is JArray l)
+            {
+                return ((LakesService)Services.LakesService).Lakes[new Vector2Int(l.Value<int>(0), l.Value<int>(1))];
+            }
+
+            Building building = Building(spec.Value<int?>("id") ?? id ?? throw new ArgumentException("give the building's {id}"));
+            if (spec["institutionRecipe"] != null)
+            {
+                return ((Institution)building).state.recipes[spec.Value<int>("institutionRecipe")];
+            }
+
+            if (spec["delivery"] != null)
+            {
+                return ((ProductionBuilding)building).ProductionStorage.Goods.GetDeliveryState(spec.Value<string>("delivery"));
+            }
+
+            string recipeModel = spec.Value<string>("recipe");
+            RecipeState recipe = RecipesOf(building).FirstOrDefault(r => r.model == recipeModel && type.IsInstanceOfType(r))
+                                 ?? RecipesOf(building).FirstOrDefault(r => r.model == recipeModel);
+            if (spec["ingredient"] != null)
+            {
+                string good = spec.Value<string>("ingredient");
+                IngredientState[][] sets = (recipe as WorkshopRecipeState)?.ingredients ?? throw new ArgumentException($"no workshop recipe {recipeModel}");
+                return sets.SelectMany(s => s).FirstOrDefault(i => i.good.name == good) ?? throw new ArgumentException($"{recipeModel} takes no {good}");
+            }
+
+            return recipe ?? throw new ArgumentException($"building {building.Id} has no recipe {recipeModel}");
+        }
+
+        if (type.IsEnum)
+        {
+            return Enum.Parse(type, value.ToString());
+        }
+
+        return value.ToObject(type);
+    }
+
+    private static IEnumerable<RecipeState> RecipesOf(Building building)
+    {
+        object state = building.BuildingState;
+        foreach (FieldInfo field in state.GetType().GetFields(BindingFlags.Public | BindingFlags.Instance))
+        {
+            if (field.GetValue(state) is IEnumerable items and not string)
+            {
+                foreach (object item in items)
+                {
+                    if (item is RecipeState recipe)
+                    {
+                        yield return recipe;
+                    }
+                }
+            }
+        }
+    }
+}

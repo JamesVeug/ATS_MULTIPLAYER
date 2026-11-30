@@ -231,7 +231,7 @@ internal static partial class GuestActions
 
         if (model is RoadModel or FarmfieldModel)
         {
-            return Group(new JObject { ["model"] = model.Name, ["fields"] = new JArray(new JArray(args.Value<int>("x"), args.Value<int>("y"))) });
+            return Group(new JObject { ["model"] = model.Name, ["fields"] = new JArray { new JArray(args.Value<int>("x"), args.Value<int>("y")) } });
         }
 
         if (!Services.GameContentService.IsUnlocked(model))

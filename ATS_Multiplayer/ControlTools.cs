@@ -104,6 +104,9 @@ internal static class ControlTools
         Add(addTool, "test_building_action", "TEST AID (C-03), in a settlement, for what the harness has no tool for: {action: 'rotate' | 'mirror', id} turns or mirrors building id in place as the game's key does (its checks, then the game's mover); {action: 'remove_resource', x, y} removes the deposit, lake or spring on that field as the destruction mode's click does (its question opens: answer it with the harness's ui_decision). On a guest each is asked of the host.", false,
             "{\"type\":\"object\",\"properties\":{\"action\":{\"type\":\"string\"},\"id\":{\"type\":\"integer\"},\"x\":{\"type\":\"integer\"},\"y\":{\"type\":\"integer\"}},\"required\":[\"action\"]}",
             TestBuildingAction);
+        Add(addTool, "test_call", TestCall.Description, false,
+            "{\"type\":\"object\",\"properties\":{\"on\":{\"type\":\"string\"},\"id\":{\"type\":\"integer\"},\"x\":{\"type\":\"integer\"},\"y\":{\"type\":\"integer\"},\"name\":{\"type\":\"string\"},\"match\":{\"type\":\"object\"},\"includeInactive\":{\"type\":\"boolean\"},\"method\":{\"type\":\"string\"},\"args\":{\"type\":\"array\"}},\"required\":[\"on\",\"method\"]}",
+            TestCall.Call);
         Add(addTool, "test_state_damage", "TEST AID (R-13), on a guest in the host's settlement: changes one part of this game's state by hand, as a fault would ({part}: gameObjectives, goods, hostility, effects or buildings); the checks find it within seconds and put it right with the host's part, written in place (state_sync: repairs).", false,
             "{\"type\":\"object\",\"properties\":{\"part\":{\"type\":\"string\"}},\"required\":[\"part\"]}",
             args => Json(new Dictionary<string, object> { ["done"] = Session.Instance.State.TestDamage(Parse(args).Value<string>("part")) }));

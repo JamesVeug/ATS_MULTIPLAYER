@@ -2,6 +2,37 @@
 
 What has been seen working in the running game, newest first. Two copies on one machine through the ATS_MCP harness unless a run says otherwise (`CLAUDE.md`, Testing a change).
 
+## 2026-12-01: production settings, storage and trees from a guest (C-05, C-06, C-07)
+
+Game 1.11.5R, mod 0.1.0, Direct transport, port 7790. Host instance 2 on `MCP Test Tutorial` continuing its settlement (Royal Woodlands, Forest Map 04), guest instance 3 on `MCP Test 2`, joined in the settlement. Two runs (the second a new build with the fixes below). In each a Crude Workstation, a Woodcutters' Camp, a Shelter and a Primitive Forager's Camp were placed from the guest and built by the host's builders at 3x (60 wood added on the host with the harness's `test_goods`), the workstation staffed from the guest. The host paused for the checks. The guest's actions went through the harness's tools where those reach the game's handlers (`recipe_set`'s limits, `trees_mark`, `glade_path`), otherwise through the new test aid `test_call`, which calls the game's own handler as a click does (a button's handler on the panel open on the guest, a service's method).
+
+Seen:
+
+- **C-05, a recipe's priority.** The workstation's panel open on the guest, its Fabric recipe's plus pressed twice quickly: priority 2 on both (the first run's build asked for a value, so two quick clicks gave 1; now a step). A forager's camp's Roots priority raised the same way (`RecipePrioPanel`): 1 on both. The guest's open panel was shown again after each answer (`guest_actions`: panels redrawn 20 times over the run): a screenshot of the guest's workstation panel shows Fabric sorted first with 2.
+- **C-05, limits.** A local limit of 15 for Planks (`recipe_set`), then a global limit of 25 for planks (the service's setter): the local recipe kept 15 and the global limits read 25 on both; back to the global limit: 25 on both. The limit panel's lock pressed on the guest: Planks' limit local on both. The saved limits loaded (`LoadLimits`): done by the host.
+- **C-05, ingredients.** In the ingredients menu, Reeds allowed for Fabric, then Wood disallowed for Planks: the same on both, and the workstation's 5 wood went back to the main storage (the host's option to take a disabled good out is on), on both.
+- **C-05, a house's places.** Two places locked and one unlocked on the shelter: one locked place on both.
+- **C-06, deliveries.** The woodcutters' camp's wood delivered once, then always: `constantDeliveryForced` on both, the once-only flag cleared.
+- **C-06, goods taken out.** The workstation's 4 copper bars taken out from its ingredients panel on the guest: none left in the workstation, on both.
+- **C-06, the main storage.** Wood's limit set to 40 and switched on, wood tracked: the same on both (the new `storagePrefs` part, from the profile's meta).
+- **C-06, the haulers.** Hauling products switched off from the warehouse's panel; the haulers' priority for workshops' products set to 2: the same on both (the new `prefs` part).
+- **C-07, trees.** 14 trees marked with one drag of the harness's `trees_mark` on the guest: one request (13 merged into it), marked on both maps. 6 unmarked, and the harness's `glade_path` marking the 4 trees to a glade: the same on both.
+- **C-07, deposits.** A mushroom deposit's priority set to 3 and every flax deposit's to 2: the same on both.
+- **Nothing a guest does changes its own state.** After each action all 30 parts equal; the second run's 400 checks passed with **no repair**; the host refused none of the guest's requests. No warning or error from this mod in either log.
+
+Found and fixed on the way:
+
+- **Two quick clicks on a priority counted once.** A guest's click asked for the new priority as a value, worked out from its own state, which the host's had not reached yet. Now a step.
+- **Marked trees not found.** A frame's marks reached the host as one flat list of numbers instead of a list of fields (`new JArray(JArray)` is Json.NET's copy constructor), so the host found no tree. The same mistake was in a road placed through the build menu's placing (never reached by a click). Both built with an initializer now.
+- **A guest's panel showed its old values.** Most panels read their building's state only as they are shown, so a guest's click seemed to do nothing until the panel was opened again. Now the open panel is shown again after the host has done it (`GuestPanels`).
+
+Not checked:
+
+- A fishing hut's bait, an institution's goods, a lake's priority, nets and goods: this map has no lake and the settlement no institution.
+- A real mouse, and the modifier key's paths (an ingredient's priority with the modifier, a delivery always with the modifier): every action was a handler called by a tool.
+- The recipe limit field typed into by hand (its text kept while focused).
+- The haulers' priority panel and the ingredients menu were called while closed (`includeInactive`): their own drawing after the answer was not looked at.
+
 ## 2026-11-30: placing, building and workers from a guest (C-02, C-03, C-04)
 
 Game 1.11.5R, mod 0.1.0, Direct transport, port 7790. Host instance 2 on `MCP Test Tutorial` continuing its settlement (Royal Woodlands, Forest Map 04), guest instance 3 on `MCP Test 2`, joined in the settlement. Two runs (the second a new build: farm fields' grass, the test aid for turning and removing resources). Every action on the guest through the harness's tools with `{force: true}`, which act through the game's own handlers; the host paused but for building the camp.

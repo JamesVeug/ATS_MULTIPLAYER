@@ -46,6 +46,8 @@ internal static partial class GuestActions
         public Func<object, object[], bool> When;
         /// <summary>Run on a guest once the call is stopped, with the request's id (0 when nothing was asked): what the guest shows meanwhile.</summary>
         public Action<object, object[], int> Stopped;
+        /// <summary>Calls of one frame merged into one request (their arrays joined): a drag that marks a hundred trees is one request.</summary>
+        public bool Batch;
     }
 
     private static readonly Dictionary<MethodBase, Action> s_ByMethod = new();
@@ -74,8 +76,8 @@ internal static partial class GuestActions
     // ---- the inventory ----
 
     private static Action A(Type type, string method, string words, string item, Type[] parameters = null,
-        Func<object, object[], (string, JObject)> request = null, Func<object, object[], bool> when = null, Action<object, object[], int> stopped = null) =>
-        new() { Type = type, Method = method, Words = words, Item = item, Parameters = parameters, Request = request, When = when, Stopped = stopped };
+        Func<object, object[], (string, JObject)> request = null, Func<object, object[], bool> when = null, Action<object, object[], int> stopped = null, bool batch = false) =>
+        new() { Type = type, Method = method, Words = words, Item = item, Parameters = parameters, Request = request, When = when, Stopped = stopped, Batch = batch };
 
     /// <summary>Stopped on a guest without a word (by the type's full name): a step of a shared action that would change the guest's own state.</summary>
     private static Action S(string type, string method, string words) => new() { TypeName = type, Method = method, Words = words, Silent = true };
@@ -105,43 +107,6 @@ internal static partial class GuestActions
         // ---- C-02 to C-04: asked of the host, added by the static constructor (GuestActions.Construction.cs, GuestActions.Workers.cs) ----
 
         // ---- the rest of the audit: refused on a guest, by name, until the item named shares it ----
-        R("Eremite.Buildings.UI.WorkshopRecipePrioPanel", "OnPlusClicked", "change a recipe's priority", "C-05"),
-        R("Eremite.Buildings.UI.WorkshopRecipePrioPanel", "OnMinusClicked", "change a recipe's priority", "C-05"),
-        R("Eremite.Buildings.UI.RecipePrioPanel", "OnPlusClicked", "change a recipe's priority", "C-05"),
-        R("Eremite.Buildings.UI.RecipePrioPanel", "OnMinusClicked", "change a recipe's priority", "C-05"),
-        R("Eremite.Buildings.Workshop", "ChangeLimitFor", "change a recipe's limit", "C-05"),
-        R("Eremite.Buildings.UI.BaseRecipeLimitPanel", "OnLockClicked", "change a recipe's limit", "C-05"),
-        R("Eremite.View.HUD.IngredientsMenu", "OnIngredientClicked", "change the ingredients", "C-05"),
-        R("Eremite.Buildings.UI.WorkshopRecipeSlot", "OnIngredientChanged", "change the ingredients", "C-05"),
-        R("Eremite.Buildings.UI.BlightPostRecipeSlot", "OnIngredientChanged", "change the ingredients", "C-05"),
-        R("Eremite.View.Popups.Recipes.GlobalRecipeSlot", "OnGlobalLimitChanged", "change a global limit", "C-05"),
-        R("Eremite.Services.WorkshopsService", "SetGlobalLimitFor", "change a global limit", "C-05"),
-        R("Eremite.Services.WorkshopsService", "LoadLimits", "load the saved limits", "C-05"),
-        R("Eremite.Buildings.FishingHut", "ChangeMode", "change the fishing bait", "C-05"),
-        R("Eremite.Buildings.House", "LockPlace", "lock a place in a house", "C-05"),
-        R("Eremite.Buildings.House", "UnlockPlace", "unlock a place in a house", "C-05"),
-        R("Eremite.Buildings.Institution", "ChangeIngredientFor", "change an institution's goods", "C-05"),
-        R("Eremite.Buildings.BuildingStorage", "SwitchForceDelivery", "change a delivery", "C-06"),
-        R("Eremite.Buildings.BuildingStorage", "SwitchConstantForceDelivery", "change a delivery", "C-06"),
-        R("Eremite.Buildings.UI.WorkshopIngredientsStoragePanel", "OnGoodRemoved", "take goods out", "C-06"),
-        R("Eremite.Buildings.UI.InstitutionIngredientsStoragePanel", "OnGoodRemoved", "take goods out", "C-06"),
-        R("Eremite.Buildings.UI.BlightPostIngredientsStoragePanel", "OnGoodRemoved", "take goods out", "C-06"),
-        R("Eremite.Services.StoragePrefsService", "EnableLimit", "change a storage limit", "C-06"),
-        R("Eremite.Services.StoragePrefsService", "DisableLimit", "change a storage limit", "C-06"),
-        R("Eremite.Services.StoragePrefsService", "SetLimit", "change a storage limit", "C-06"),
-        R("Eremite.Services.StoragePrefsService", "Track", "track a good", "C-06"),
-        R("Eremite.Services.StoragePrefsService", "Untrack", "stop tracking a good", "C-06"),
-        R("Eremite.Buildings.UI.StoragePanel", "SetHaulersHaulProducts", "change the haulers' work", "C-06"),
-        R("Eremite.Buildings.UI.StoragePanel", "SetHaulersHaulIngredients", "change the haulers' work", "C-06"),
-        R("Eremite.Buildings.UI.HaulersPriorityPanel", "OnSlotClicked", "change the haulers' priorities", "C-06"),
-        R("Eremite.MapObjects.NaturalResource", "Mark", "mark trees", "C-07"),
-        R("Eremite.MapObjects.NaturalResource", "Unmark", "unmark trees", "C-07"),
-        R("Eremite.Services.DepositsService", "ChangePriorityTo", "change a deposit's priority", "C-07"),
-        R("Eremite.Services.DepositsService", "ChangeGlobalPriorityTo", "change the deposits' priority", "C-07"),
-        R("Eremite.Services.LakesService", "ChangePriorityTo", "change a lake's priority", "C-07"),
-        R("Eremite.Services.LakesService", "ChangeGlobalPriorityTo", "change the lakes' priority", "C-07"),
-        R("Eremite.MapObjects.Lake", "ForceDeplition", "take a lake's nets in", "C-07"),
-        R("Eremite.MapObjects.UI.LakePanel", "OnGoodPrioChanged", "change a lake's goods", "C-07"),
         R("Eremite.Buildings.UI.Relics.RelicPanel", "OnDecisionChanged", "choose a glade event's decision", "C-08"),
         R("Eremite.Buildings.UI.Relics.RelicDecisionSlot", "OnGoodChanged", "change a glade event's goods", "C-08"),
         R("Eremite.Buildings.UI.Relics.RelicProgressPanel", "OnGoodChanged", "change a glade event's goods", "C-08"),
@@ -227,6 +192,9 @@ internal static partial class GuestActions
     {
         Inventory.AddRange(ConstructionActions());
         Inventory.AddRange(WorkerActions());
+        Inventory.AddRange(ProductionActions());
+        Inventory.AddRange(StorageActions());
+        Inventory.AddRange(ResourceActions());
 
         // The other buildings' recipe switches are asked of the host the same way as a workshop's
         foreach (Action recipe in Inventory.Where(a => a.Method == "SwitchProductionOf" && a.TypeName != null))
@@ -305,6 +273,9 @@ internal static partial class GuestActions
         RegisterHostHandlers();
         RegisterConstructionHandlers();
         RegisterWorkerHandlers();
+        RegisterProductionHandlers();
+        RegisterStorageHandlers();
+        RegisterResourceHandlers();
     }
 
     private static bool Prefix(MethodBase __originalMethod, object __instance, object[] __args) => Let(__originalMethod, __instance, __args);
@@ -353,7 +324,10 @@ internal static partial class GuestActions
             try
             {
                 (string kind, JObject request) = action.Request(instance, args);
-                asked = Session.Instance?.Actions?.Ask(kind, request, action.Words) ?? 0;
+                // No kind: the call is one this request does not share (a blight post's limit through a workshop's panel): refused
+                asked = kind == null ? 0
+                    : action.Batch ? GuestBatch.Add(kind, request, action.Words)
+                    : Session.Instance?.Actions?.Ask(kind, request, action.Words) ?? 0;
                 if (asked > 0)
                 {
                     s_Asked++;
@@ -535,5 +509,7 @@ internal static partial class GuestActions
         ["refused"] = s_Refused.ToDictionary(p => p.Key, p => (object)p.Value),
         ["host"] = Session.Instance?.Actions?.Report(),
         ["ghosts"] = GuestGhosts.Report(),
+        ["batched"] = GuestBatch.Report(),
+        ["panels"] = GuestPanels.Report(),
     };
 }

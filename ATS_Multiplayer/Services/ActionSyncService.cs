@@ -144,9 +144,13 @@ internal class ActionSyncService : ANetworkService
         GuestActions.SayRefused($"{Capital(pending.Label)}: {answer.Reason}");
     }
 
+    /// <summary>A guest: the frame's merged requests sent (C-07, <see cref="GuestBatch"/>).</summary>
+    private void LateUpdate() => GuestBatch.Flush();
+
     private void Update()
     {
         GuestGhosts.Update();
+        GuestPanels.Update();
         if (m_Pending.Count == 0)
         {
             return;

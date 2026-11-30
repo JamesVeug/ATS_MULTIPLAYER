@@ -1030,6 +1030,9 @@ internal static class StateParts
         new OrdersPart(),
         new ReputationRewardsPart(),
         new NewcomersPart(),
+        // C-06: the settlement's prefs that feed its simulation, and the main storage's limits kept in the profile
+        new PrefsPart(),
+        new StoragePrefsPart(),
     };
 
     public static StatePart Find(string name) => All.FirstOrDefault(p => p.Name == name);
