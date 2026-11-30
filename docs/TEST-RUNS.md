@@ -2,6 +2,33 @@
 
 What has been seen working in the running game, newest first. Two copies on one machine through the ATS_MCP harness unless a run says otherwise (`CLAUDE.md`, Testing a change).
 
+## 2026-11-30: placing, building and workers from a guest (C-02, C-03, C-04)
+
+Game 1.11.5R, mod 0.1.0, Direct transport, port 7790. Host instance 2 on `MCP Test Tutorial` continuing its settlement (Royal Woodlands, Forest Map 04), guest instance 3 on `MCP Test 2`, joined in the settlement. Two runs (the second a new build: farm fields' grass, the test aid for turning and removing resources). Every action on the guest through the harness's tools with `{force: true}`, which act through the game's own handlers; the host paused but for building the camp.
+
+Seen:
+
+- **C-02, placing.** On the guest a Woodcutters' Camp (rotation 1) and a Shelter placed (`build_place`): each asked of the host, placed there by its own code, and shown on both **under the same ids** (202, 203), field and rotation; the guest's plan stayed as a ghost until the host's site came (`guest_actions`: ghosts kept 2, arrived 2). All 30 parts equal. Screenshots of both the same.
+- **C-03, roads and farm fields.** A path dragged on the guest (`road_place`): 12 fields asked at once, laid by the host, ids 204 to 215 on both. Farm fields over a patch of grass (`field_place`): 11 fields, ids 216 to 226 on both. All parts equal.
+- **C-03, priority.** A shelter site's priority set to 3 and every farm field's to −2 (`build_priority`, one and `{all}`): `constructionPriority` the same on both.
+- **C-03, moving.** The shelter moved from 64,67 to 70,59 with rotation 1 (`build_move`, the game's mover): its copy stayed as the ghost at 70,59 until the host's move came, then the shelter stood there on both; the guest's storage untouched (its paying skipped). All parts equal.
+- **C-03, removing.** The camp and one path field removed (`build_remove`, the game's question answered on the guest): removed by the host, gone on both.
+- **C-04, workers.** A camp placed from the guest and built by the host's builders at 3x. On the guest: one worker assigned (the host picked villager 195, the one the guest's slot would have picked), two more into slots 1 and 2, slot 1 freed, the woodcutters' button's three clicks (remove one, add, remove all), all three slots filled again and "all out": after each the camp's workers the same on both. 7 workers, 4 releases and 1 all-out asked, none refused, none unanswered. All parts equal.
+- **C-03, turning and mirroring in place** (the second run; `test_building_action`, the game key's checks then its mover, as the harness has no tool for it): a camp placed from the guest turned to rotation 1, then mirrored: the same rotation and mirroring on both, all parts equal.
+- **C-03, a deposit removed.** A mushroom deposit at 73,65 removed from the guest (`test_building_action {remove_resource}`, the destruction mode's click): the game's question "Are you sure?" opened on the guest and was confirmed there (`decision_answer`), the host removed it, gone from both maps. No lake or spring on this map to try.
+- **The host's refusals.** The host and the guest placed a Shelter on the same spot at once: the host's own went first and the guest's was refused, "Place a building: it no longer fits there" in the guest's news, its ghost gone. Two assignments to the same slot at once: the second refused, "Assign a worker: that place is taken".
+- **Nothing a guest does changes its own state** (C-01's check, again): over both runs every part equal after each action; the second run's 301 checks passed with **no repair**. An action not shared yet is still refused: 9 trees marked on the guest, each refused by name, nothing changed. No warning or error from this mod in either log.
+
+Found and fixed on the way:
+
+- **Grass through a guest's farm fields.** A building made on a guest by R-06 (the game's restore) never told the views that listen for a building placed, so the grass under new farm fields stayed (the host's fields bare, the guest's grassy, their state the same), and the footprint and placing dust were missing; a removal never showed the grass again. Now `GuestObjects` tells those views (`ViewEvents`), and the footprints' and placing dust's controllers run as views. Seen in the second run: eleven farm fields laid from the guest, as sites and once built, the same on both screens (posts and rope, then tilled earth, no grass).
+
+Not checked:
+
+- A real mouse: every action was the harness's (the guest's build menu's pointer, its rotation keys and the mover's pointer not driven).
+- Placing several buildings in one go with the continuous-construction key, and a slot's race swap through the radial menu (the harness swaps by its own order: release, then assign; this settlement had only Lizards free).
+- A lake's or spring's removal (none on this map), a move refused by the host, and a ghost on screen (each lasted under a second: seen only in `guest_actions`).
+
 ## 2026-11-30: the same picture, joining a running settlement, a guest's actions (L-02, L-03, C-01)
 
 Game 1.11.5R, mod 0.1.0, Direct transport, port 7790. Host instance 2 on `MCP Test Tutorial`, guest instance 3 on `MCP Test 2`. Five runs. In the first two the host continued the settlement grown for R-14, which was lost to the Queen's impatience during the long runs at 3x: both games showed the same "You Lost" screen (the guest's from the host's state). Its loss had not been saved (the result screen's button saves it), so the third run abandoned it on the test profile (`settlement_abandon`, `result_continue`) and the host, back on its world map with the guest joined, embarked a new settlement (`world_embark`: Royal Woodlands, Forest Map 04).

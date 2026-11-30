@@ -496,7 +496,8 @@ internal class StateSyncService : ANetworkService
             return;
         }
 
-        if (guest.Version != check.Version)
+        // A building this guest's player is moving is lifted on its own game until the move is asked (C-03): not a difference to repair
+        if (guest.Version != check.Version || (part.Name == "buildings" && Eremite.Controller.GameController.Instance?.GameServices?.ModeService?.BuildingMovingMode.Value == true))
         {
             guest.ChecksSkipped++;
             return;

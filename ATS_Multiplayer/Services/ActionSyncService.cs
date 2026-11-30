@@ -38,6 +38,9 @@ internal class ActionSyncService : ANetworkService
 
     public static void Handle(string kind, Func<JObject, string> handler) => s_Handlers[kind] = handler;
 
+    /// <summary>A guest: the host's answer to request id, done or not and why (also raised when no answer came in time).</summary>
+    public static event Action<int, bool, string> Answered;
+
     private sealed class Pending
     {
         public string Kind;
@@ -87,14 +90,14 @@ internal class ActionSyncService : ANetworkService
 
     // ---- a guest ----
 
-    /// <summary>A guest: asks the host to do <paramref name="kind"/> (in words, <paramref name="label"/>). False when there is no host to ask.</summary>
-    public bool Ask(string kind, JObject args, string label)
+    /// <summary>A guest: asks the host to do <paramref name="kind"/> (in words, <paramref name="label"/>). The request's id; 0 when there is no host to ask.</summary>
+    public int Ask(string kind, JObject args, string label)
     {
         IPlayer host = m_RealtimeLayer.HasJoinedRoom ? m_RealtimeLayer.GetHostPlayer() : null;
         string key = SettlementSyncService.SettlementKey();
         if (host == null || key == null || m_RealtimeLayer.LocalPlayerIsHost)
         {
-            return false;
+            return 0;
         }
 
         int id = m_NextId++;
@@ -104,7 +107,19 @@ internal class ActionSyncService : ANetworkService
         Session.Trace($"Asking the host: {label} ({kind} {args.ToString(Formatting.None)}).");
         Session.Tell($"Waiting for the host: {label}…");
         m_RealtimeLayer.SendCustomPacket(AtsPackets.ActionRequest, new ActionRequestNetworkEvent(m_NetworkDispatcher.CreatePacket(), key, id, kind, args.ToString(Formatting.None)).Serialize(), host.ActorID);
-        return true;
+        return id;
+    }
+
+    private static void RaiseAnswered(int id, bool done, string reason)
+    {
+        try
+        {
+            Answered?.Invoke(id, done, reason);
+        }
+        catch (Exception e)
+        {
+            Plugin.Log.LogWarning($"After the host's answer to request {id}: {e}");
+        }
     }
 
     private void OnAnswer(ActionAnswerNetworkEvent answer)
@@ -115,6 +130,7 @@ internal class ActionSyncService : ANetworkService
         }
 
         m_Pending.Remove(answer.Id);
+        RaiseAnswered(answer.Id, answer.Done, answer.Reason);
         if (answer.Done)
         {
             m_Done++;
@@ -130,6 +146,7 @@ internal class ActionSyncService : ANetworkService
 
     private void Update()
     {
+        GuestGhosts.Update();
         if (m_Pending.Count == 0)
         {
             return;
@@ -140,6 +157,7 @@ internal class ActionSyncService : ANetworkService
             m_Pending.Remove(late.Key);
             m_TimedOut++;
             m_LastAnswer = $"no answer: {late.Value.Label}";
+            RaiseAnswered(late.Key, false, "no answer");
             GuestActions.SayRefused($"The host did not answer: {late.Value.Label}.");
         }
     }

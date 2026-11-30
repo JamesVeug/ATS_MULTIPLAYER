@@ -84,6 +84,8 @@ internal static class GuestSimulation
         "Eremite.Controller.Buildings.BuildingsInputController", "Eremite.Controller.Buildings.FishingHutsAreaController",
         "Eremite.Controller.Buildings.GathererHutsAreaController", "Eremite.Controller.Buildings.WorkshopsNetworkController",
         "Eremite.Controller.Villagers.VillagersLeavingSoundController", "Eremite.Glades.Controller.GladesIndicatorsController",
+        // They draw a building's footprint and its placing dust as it is placed or removed (told by GuestObjects, C-03)
+        "Eremite.Controller.Buildings.BuildingsFootprintsController", "Eremite.Controller.Buildings.BuildingsPlacedEffectsController",
         // Its update only draws the trader's timer bar from the trade state
         "Eremite.Buildings.TradingPost",
     };

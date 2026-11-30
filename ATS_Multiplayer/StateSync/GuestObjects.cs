@@ -237,6 +237,12 @@ internal static class GuestObjects
                                      .FirstOrDefault(m => m.Name == "Restore" && m.GetParameters().Length == 2 && m.GetParameters()[1].ParameterType.IsInstanceOfType(state))
                                  ?? throw new InvalidOperationException($"no Restore on {instance.GetType().Name}");
             restore.Invoke(instance, new object[] { model, state });
+            // The views that redraw as a building is placed (the grass and ore under it hidden, its footprint, the placing dust)
+            if (instance is Building building)
+            {
+                ViewEvents.Raise(Services.GameBlackboardService.BuildingPlaced, building);
+            }
+
             return true;
         }
         catch (Exception e)
@@ -277,6 +283,16 @@ internal static class GuestObjects
             StorageService storage = (StorageService)Services.StorageService;
             storage.LocalStorages.Remove(building.Id);
             storage.IngredientsStorages.Remove(building.Id);
+
+            // The views that redraw as a building is removed (the grass and ore under it shown again, its footprint), as its removal tells them
+            if (was.Finished)
+            {
+                ViewEvents.Raise(Services.GameBlackboardService.FinishedBuildingRemoved, building);
+            }
+            else if (was.Placed)
+            {
+                ViewEvents.Raise(Services.GameBlackboardService.UnfinishedBuildingRemoved, building);
+            }
         }
         catch (Exception e)
         {

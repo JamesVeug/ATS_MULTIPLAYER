@@ -101,6 +101,9 @@ internal static class ControlTools
             });
         Add(addTool, "guest_actions", "C-01: what a guest's player may do in the host's settlement: the game methods guarded (the audit), those asked of the host now and those refused by name, what was asked, done and refused on each side.", true,
             null, _ => Json(GuestActions.Report()));
+        Add(addTool, "test_building_action", "TEST AID (C-03), in a settlement, for what the harness has no tool for: {action: 'rotate' | 'mirror', id} turns or mirrors building id in place as the game's key does (its checks, then the game's mover); {action: 'remove_resource', x, y} removes the deposit, lake or spring on that field as the destruction mode's click does (its question opens: answer it with the harness's ui_decision). On a guest each is asked of the host.", false,
+            "{\"type\":\"object\",\"properties\":{\"action\":{\"type\":\"string\"},\"id\":{\"type\":\"integer\"},\"x\":{\"type\":\"integer\"},\"y\":{\"type\":\"integer\"}},\"required\":[\"action\"]}",
+            TestBuildingAction);
         Add(addTool, "test_state_damage", "TEST AID (R-13), on a guest in the host's settlement: changes one part of this game's state by hand, as a fault would ({part}: gameObjectives, goods, hostility, effects or buildings); the checks find it within seconds and put it right with the host's part, written in place (state_sync: repairs).", false,
             "{\"type\":\"object\",\"properties\":{\"part\":{\"type\":\"string\"}},\"required\":[\"part\"]}",
             args => Json(new Dictionary<string, object> { ["done"] = Session.Instance.State.TestDamage(Parse(args).Value<string>("part")) }));
@@ -356,6 +359,71 @@ internal static class ControlTools
             },
         };
         return Json(status);
+    }
+
+    private static string TestBuildingAction(string args)
+    {
+        Eremite.Services.IGameServices game = Eremite.Controller.GameController.Instance?.GameServices
+            ?? throw new InvalidOperationException("this game is in no settlement");
+        JObject json = Parse(args);
+        string action = json.Value<string>("action");
+        switch (action)
+        {
+            case "rotate":
+            case "mirror":
+            {
+                int id = json.Value<int>("id");
+                if (!game.BuildingsService.Buildings.TryGetValue(id, out Eremite.Buildings.Building building))
+                {
+                    throw new ArgumentException($"no building {id}");
+                }
+
+                Eremite.Buildings.BuildingModel model = building.BuildingModel;
+                bool can = action == "rotate"
+                    ? model.canRotate && game.ConstructionService.CanBeRotatedInPlace(building)
+                    : model.canRotate && model.canBeMirrored && game.ConstructionService.CanBeMirroredInPlace(building);
+                if (!can)
+                {
+                    throw new InvalidOperationException($"{building.ModelName} {id} cannot be {(action == "rotate" ? "turned" : "mirrored")} where it stands (the game's key refuses it)");
+                }
+
+                if (action == "rotate")
+                {
+                    new Eremite.Buildings.BuildingMover().RotateBuildingInPlace(building);
+                }
+                else
+                {
+                    new Eremite.Buildings.BuildingMover().MirrorBuildingInPlace(building);
+                }
+
+                return Json(new Dictionary<string, object> { ["action"] = action, ["id"] = id, ["rotation"] = building.Rotation, ["mirrored"] = building.IsMirrored });
+            }
+            case "remove_resource":
+            {
+                Vector2Int field = new(json.Value<int>("x"), json.Value<int>("y"));
+                if (((Eremite.Services.DepositsService)game.DepositsService).Deposits.TryGetValue(field, out Eremite.MapObjects.ResourceDeposit deposit))
+                {
+                    deposit.RemoveManually();
+                    return Json(new Dictionary<string, object> { ["action"] = action, ["question"] = $"remove the deposit {deposit.Model.Name}?" });
+                }
+
+                if (((Eremite.Services.LakesService)game.LakesService).Lakes.TryGetValue(field, out Eremite.MapObjects.Lake lake))
+                {
+                    lake.RemoveManually();
+                    return Json(new Dictionary<string, object> { ["action"] = action, ["question"] = $"remove the lake {lake.Model.Name}?" });
+                }
+
+                if (((Eremite.Services.SpringsService)game.SpringsService).Springs.TryGetValue(field, out Eremite.MapObjects.Spring spring))
+                {
+                    spring.RemoveManually();
+                    return Json(new Dictionary<string, object> { ["action"] = action, ["question"] = $"remove the spring {spring.Model.Name}?" });
+                }
+
+                throw new ArgumentException($"no deposit, lake or spring at {field.x},{field.y}");
+            }
+            default:
+                throw new ArgumentException("action: rotate, mirror or remove_resource");
+        }
     }
 
     private static string TestGuestAction(string args)

@@ -23,7 +23,7 @@ namespace ATS_Multiplayer;
 /// back (R-04 on). The guest's own simulation never calls these (R-02's gates), and this mod's own code that must is let
 /// through (<see cref="Allowed"/>).
 /// </summary>
-internal static class GuestActions
+internal static partial class GuestActions
 {
     /// <summary>One entry of the inventory: a game method a click calls, in the player's words, and how it is asked of the host.</summary>
     internal sealed class Action
@@ -42,6 +42,10 @@ internal static class GuestActions
         public string Item;
         /// <summary>The request for the host, from the call's instance and arguments; null: refused on a guest.</summary>
         public Func<object, object[], (string kind, JObject args)> Request;
+        /// <summary>Stopped only when this holds (null: always): a method a player's action shares with the game's own housekeeping.</summary>
+        public Func<object, object[], bool> When;
+        /// <summary>Run on a guest once the call is stopped, with the request's id (0 when nothing was asked): what the guest shows meanwhile.</summary>
+        public Action<object, object[], int> Stopped;
     }
 
     private static readonly Dictionary<MethodBase, Action> s_ByMethod = new();
@@ -70,8 +74,11 @@ internal static class GuestActions
     // ---- the inventory ----
 
     private static Action A(Type type, string method, string words, string item, Type[] parameters = null,
-        Func<object, object[], (string, JObject)> request = null) =>
-        new() { Type = type, Method = method, Words = words, Item = item, Parameters = parameters, Request = request };
+        Func<object, object[], (string, JObject)> request = null, Func<object, object[], bool> when = null, Action<object, object[], int> stopped = null) =>
+        new() { Type = type, Method = method, Words = words, Item = item, Parameters = parameters, Request = request, When = when, Stopped = stopped };
+
+    /// <summary>Stopped on a guest without a word (by the type's full name): a step of a shared action that would change the guest's own state.</summary>
+    private static Action S(string type, string method, string words) => new() { TypeName = type, Method = method, Words = words, Silent = true };
 
     /// <summary>An entry by the type's full name (refused on a guest).</summary>
     private static Action R(string type, string method, string words, string item) => new() { TypeName = type, Method = method, Words = words, Item = item };
@@ -95,28 +102,9 @@ internal static class GuestActions
         R("Eremite.Buildings.Mine", "SwitchProductionOf", "switch a recipe on or off", null),
         R("Eremite.Buildings.RainCatcher", "SwitchProductionOf", "switch a recipe on or off", null),
 
+        // ---- C-02 to C-04: asked of the host, added by the static constructor (GuestActions.Construction.cs, GuestActions.Workers.cs) ----
+
         // ---- the rest of the audit: refused on a guest, by name, until the item named shares it ----
-        R("Eremite.View.HUD.BuildingRequest", "PlaceBuilding", "place a building", "C-02"),
-        R("Eremite.View.HUD.GroupRequest", "Construct", "lay roads or fields", "C-03"),
-        R("Eremite.Buildings.Building", "DestroyBuilding", "remove a building", "C-03"),
-        R("Eremite.MapObjects.ResourceDeposit", "RemoveManually", "remove a deposit", "C-03"),
-        R("Eremite.MapObjects.Lake", "RemoveManually", "remove a lake", "C-03"),
-        R("Eremite.MapObjects.Spring", "RemoveManually", "remove a spring", "C-03"),
-        R("Eremite.Buildings.BuildingMover", "MoveBuilding", "move a building", "C-03"),
-        R("Eremite.Buildings.BuildingMover", "MoveOriginalToNewLocation", "move a building", "C-03"),
-        R("Eremite.Buildings.BuildingMover", "RotateBuildingInPlace", "turn a building", "C-03"),
-        R("Eremite.Buildings.BuildingMover", "MirrorBuildingInPlace", "mirror a building", "C-03"),
-        R("Eremite.Services.BuildingsService", "ChangePriorityTo", "change a site's priority", "C-03"),
-        R("Eremite.Services.BuildingsService", "ChangeGlobalPriorityTo", "change the sites' priority", "C-03"),
-        R("Eremite.Buildings.UI.BuildingWorkerSlot", "AssaignRace", "assign a worker", "C-04"),
-        R("Eremite.Buildings.UI.BuildingWorkerSlot", "UnassaignVillager", "free a worker", "C-04"),
-        R("Eremite.Buildings.UI.BuildingWorkerSlot", "UnassaignAll", "free all the workers", "C-04"),
-        R("Eremite.Services.VillagersService", "SetProfession", "assign a worker", "C-04"),
-        R("Eremite.Services.VillagersService", "ReleaseFromProfession", "free a worker", "C-04"),
-        R("Eremite.Buildings.ProductionBuilding", "UnassaignAllWorkers", "free all the workers", "C-04"),
-        R("Eremite.View.HUD.Woodcutters.WoodcuttersHUD", "AssignOne", "add a woodcutter", "C-04"),
-        R("Eremite.View.HUD.Woodcutters.WoodcuttersHUD", "RemoveOne", "take a woodcutter off", "C-04"),
-        R("Eremite.View.HUD.Woodcutters.WoodcuttersHUD", "RemoveAll", "take the woodcutters off", "C-04"),
         R("Eremite.Buildings.UI.WorkshopRecipePrioPanel", "OnPlusClicked", "change a recipe's priority", "C-05"),
         R("Eremite.Buildings.UI.WorkshopRecipePrioPanel", "OnMinusClicked", "change a recipe's priority", "C-05"),
         R("Eremite.Buildings.UI.RecipePrioPanel", "OnPlusClicked", "change a recipe's priority", "C-05"),
@@ -237,6 +225,9 @@ internal static class GuestActions
 
     static GuestActions()
     {
+        Inventory.AddRange(ConstructionActions());
+        Inventory.AddRange(WorkerActions());
+
         // The other buildings' recipe switches are asked of the host the same way as a workshop's
         foreach (Action recipe in Inventory.Where(a => a.Method == "SwitchProductionOf" && a.TypeName != null))
         {
@@ -312,6 +303,8 @@ internal static class GuestActions
         }
 
         RegisterHostHandlers();
+        RegisterConstructionHandlers();
+        RegisterWorkerHandlers();
     }
 
     private static bool Prefix(MethodBase __originalMethod, object __instance, object[] __args) => Let(__originalMethod, __instance, __args);
@@ -342,15 +335,28 @@ internal static class GuestActions
             return true;
         }
 
+        try
+        {
+            if (action.When != null && !action.When(instance, args))
+            {
+                return true;
+            }
+        }
+        catch (Exception e)
+        {
+            Plugin.Log.LogWarning($"Could not tell whether to stop {action.Type.Name}.{action.Method}: {e}");
+        }
+
+        int asked = 0;
         if (action.Request != null)
         {
             try
             {
                 (string kind, JObject request) = action.Request(instance, args);
-                if (Session.Instance?.Actions != null && Session.Instance.Actions.Ask(kind, request, action.Words))
+                asked = Session.Instance?.Actions?.Ask(kind, request, action.Words) ?? 0;
+                if (asked > 0)
                 {
                     s_Asked++;
-                    return false;
                 }
             }
             catch (Exception e)
@@ -359,13 +365,33 @@ internal static class GuestActions
             }
         }
 
-        if (action.Silent)
+        if (asked == 0)
         {
-            s_Silenced++;
-            return false;
+            if (action.Silent)
+            {
+                s_Silenced++;
+            }
+            else
+            {
+                Refuse(action);
+            }
         }
 
-        Refuse(action);
+        if (action.Stopped != null)
+        {
+            try
+            {
+                using (Allowed())
+                {
+                    action.Stopped(instance, args, asked);
+                }
+            }
+            catch (Exception e)
+            {
+                Plugin.Log.LogWarning($"After stopping {action.Type.Name}.{action.Method} on a guest: {e}");
+            }
+        }
+
         return false;
     }
 
@@ -505,8 +531,9 @@ internal static class GuestActions
         ["notGuarded"] = s_Missing,
         ["asked"] = s_Asked,
         ["silenced"] = s_Silenced,
-        ["byItem"] = Inventory.GroupBy(a => a.Request != null ? "shared now" : a.Item ?? "?").ToDictionary(g => g.Key, g => (object)g.Select(a => a.Words).Distinct().Count()),
+        ["byItem"] = Inventory.GroupBy(a => a.Request != null ? "shared now" : a.Silent ? "silent" : a.Item ?? "?").ToDictionary(g => g.Key, g => (object)g.Select(a => a.Words).Distinct().Count()),
         ["refused"] = s_Refused.ToDictionary(p => p.Key, p => (object)p.Value),
         ["host"] = Session.Instance?.Actions?.Report(),
+        ["ghosts"] = GuestGhosts.Report(),
     };
 }
