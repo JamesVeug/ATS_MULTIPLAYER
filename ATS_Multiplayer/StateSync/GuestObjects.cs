@@ -7,6 +7,7 @@ using Eremite;
 using Eremite.Buildings;
 using Eremite.Characters;
 using Eremite.Characters.Automatons;
+using Eremite.Characters.Npcs;
 using Eremite.Characters.Villagers;
 using Eremite.Controller;
 using Eremite.MapObjects;
@@ -60,9 +61,11 @@ internal static class GuestObjects
         public readonly bool Finished;
         public readonly bool Sleeping;
         public readonly Dictionary<string, int> Delivered;
+        public readonly int[] Workers;
 
-        public ShownBuilding(BuildingState state)
+        public ShownBuilding(BuildingState state, int[] workers = null)
         {
+            Workers = workers != null ? (int[])workers.Clone() : null;
             Model = state.model;
             Field = state.field;
             Rotation = state.rotation;
@@ -100,7 +103,7 @@ internal static class GuestObjects
         return all;
     }
 
-    public static object BeforeBuildings() => Services.BuildingsService.Buildings.ToDictionary(p => p.Key, p => new ShownBuilding(p.Value.BuildingState));
+    public static object BeforeBuildings() => Services.BuildingsService.Buildings.ToDictionary(p => p.Key, p => new ShownBuilding(p.Value.BuildingState, (p.Value as ProductionBuilding)?.Workers));
 
     public static void AfterBuildings(SettlementState state, object beforeObject)
     {
@@ -148,6 +151,21 @@ internal static class GuestObjects
                 ViewEvents.Set(onScreen.IsSleeping, building.isSleeping);
             }
 
+            RefreshView(onScreen);
+
+            // The marker over a building with no workers is redrawn by the game as its workers change, which a guest never does
+            if (onScreen is ProductionBuilding production && (was.Sleeping != building.isSleeping || !SameWorkers(was.Workers, production.Workers)))
+            {
+                try
+                {
+                    production.UpdateWorkersIndicator();
+                }
+                catch (Exception e)
+                {
+                    Fail($"show the workers of building {building.id}", e);
+                }
+            }
+
             if (!building.finished && building.deliveredGoods?.goods != null)
             {
                 foreach (KeyValuePair<string, int> good in building.deliveredGoods.goods)
@@ -160,6 +178,39 @@ internal static class GuestObjects
             }
         }
     }
+
+    private static readonly Dictionary<Type, MethodInfo> s_ViewRefresh = new();
+
+    /// <summary>
+    /// What a building's own update redraws from its state every half second (the hearth's flames and fuel, a house's
+    /// residents and hearth status, an institution's look: their <c>UpdateView</c>), which a guest's gates hold back with the
+    /// rest of that update: redrawn after each change of the buildings.
+    /// </summary>
+    private static void RefreshView(Building building)
+    {
+        Type type = building.GetType();
+        if (!s_ViewRefresh.TryGetValue(type, out MethodInfo refresh))
+        {
+            refresh = type.GetMethod("UpdateView", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic, null, Type.EmptyTypes, null);
+            s_ViewRefresh[type] = refresh;
+        }
+
+        if (refresh == null || !building.BuildingState.finished)
+        {
+            return;
+        }
+
+        try
+        {
+            refresh.Invoke(building, null);
+        }
+        catch (Exception e)
+        {
+            Fail($"redraw building {building.Id}", e is TargetInvocationException { InnerException: { } inner } ? inner : e);
+        }
+    }
+
+    private static bool SameWorkers(int[] a, int[] b) => a == null || b == null ? a == b : a.SequenceEqual(b);
 
     /// <summary>A building made from its state as the game's load makes it: its model's prefab, restored.</summary>
     private static bool Make(BuildingState state)
@@ -306,6 +357,38 @@ internal static class GuestObjects
             }
         }
 
+        // Lakes, springs and ore used up: off the grid and the services' lists, as their removal does it, without its events
+        LakesService lakes = (LakesService)Services.LakesService;
+        foreach (KeyValuePair<Vector2Int, Lake> pair in lakes.Lakes.ToList())
+        {
+            if (!state.world.lakes.ContainsKey(pair.Key))
+            {
+                RemoveMapObject($"lake at {pair.Key}", pair.Value.gameObject, () =>
+                {
+                    ViewEvents.Set(pair.Value.IsRemoved, true);
+                    lakes.UnregisterLake(pair.Value);
+                });
+            }
+        }
+
+        SpringsService springs = (SpringsService)Services.SpringsService;
+        foreach (KeyValuePair<Vector2Int, Spring> pair in springs.Springs.ToList())
+        {
+            if (!state.world.springs.ContainsKey(pair.Key))
+            {
+                RemoveMapObject($"spring at {pair.Key}", pair.Value.gameObject, () => springs.UnregisterSpring(pair.Value));
+            }
+        }
+
+        OreService ore = (OreService)Services.OreService;
+        foreach (KeyValuePair<Vector2Int, Ore> pair in ore.Ore.ToList())
+        {
+            if (!state.world.ore.ContainsKey(pair.Key))
+            {
+                RemoveMapObject($"ore at {pair.Key}", pair.Value.gameObject, () => ore.Unregister(pair.Value));
+            }
+        }
+
         // Deposits, lakes and springs made available (in an opened glade): shown as the game's unlocking shows them
         foreach (KeyValuePair<Vector2Int, ResourceDeposit> pair in deposits.Deposits)
         {
@@ -343,6 +426,21 @@ internal static class GuestObjects
                 ShowGladeOpened(glade);
             }
         }
+    }
+
+    private static void RemoveMapObject(string what, GameObject gameObject, Action unregister)
+    {
+        try
+        {
+            unregister();
+            Removed++;
+        }
+        catch (Exception e)
+        {
+            Fail($"remove {what}", e);
+        }
+
+        Object.Destroy(gameObject);
     }
 
     private static void RemoveTree(ResourcesService resources, NaturalResource tree)
@@ -413,14 +511,62 @@ internal static class GuestObjects
         public readonly string Profession;
         public readonly bool Alive;
         public readonly Good Carried;
+        public readonly string Tasks;
 
         public ShownActor(ActorState state)
         {
             Profession = state.profession;
             Alive = state.isAlive;
             Carried = state.carriedGood;
+            Tasks = TasksOf(state);
         }
     }
+
+    private static string TasksOf(ActorState state) =>
+        state.behaviour + ":" + string.Join(",", state.tasksStack.Select(t => $"{t.type}{(t.started ? "s" : "")}{(t.completed ? "c" : "")}"));
+
+    /// <summary>
+    /// The villager's brain made again from the task stack the host's state has, as the game's load restores it
+    /// (<c>ActorBrain.RestoreStack</c>), so its panel and its worker slot read the host's task: what it is doing, its icon,
+    /// its progress. A guest's brain never runs those tasks (R-02's gate); the old ones only drop their subscriptions.
+    /// </summary>
+    private static void RefreshBrain(Actor actor)
+    {
+        ActorBrain brain = actor.brain;
+        ActorState state = actor.ActorState;
+        if (brain.behaviour == null || brain.behaviour.GetState().type != state.behaviour)
+        {
+            brain.behaviour?.Dispose();
+            brain.SetUpBehaviour();
+        }
+
+        foreach (ActorTask task in brain.stack)
+        {
+            task.Dispose();
+        }
+
+        brain.stack.Clear();
+        List<ActorTask> tasks = new List<ActorTask>();
+        for (int i = 0; i < state.tasksStack.Count; i++)
+        {
+            tasks.Add(null);
+        }
+
+        brain.behaviour.RestoreStack(tasks, state.tasksStack);
+        for (int i = tasks.Count - 1; i >= 0; i--)
+        {
+            brain.stack.Push(tasks[i]);
+        }
+
+        for (int i = 0; i < brain.stack.Count; i++)
+        {
+            brain.stack.ElementAt(i).InjectState(state.tasksStack.ElementAt(i));
+        }
+
+        BrainsRefreshed++;
+    }
+
+    public static int BrainsRefreshed { get; private set; }
 
     public static object BeforeActors() => Services.VillagersService.Villagers.ToDictionary(p => p.Key, p => new ShownActor(p.Value.state));
 
@@ -451,6 +597,60 @@ internal static class GuestObjects
         }
 
         AfterAutomatons(state);
+        AfterNpcs(state);
+    }
+
+    /// <summary>The traders (the game's NPCs): one arrived made from its state and hidden until its first position, one gone removed.</summary>
+    private static void AfterNpcs(SettlementState state)
+    {
+        NpcsService npcs = (NpcsService)Services.NpcsService;
+        Dictionary<int, GameNpcState> now = state.actors.npcs.ToDictionary(n => n.id);
+        foreach (GameNpc npc in npcs.Npcs.Values.ToList())
+        {
+            if (!now.ContainsKey(npc.Id))
+            {
+                try
+                {
+                    npcs.Npcs.Remove(npc.Id);
+                    npc.mainRoutine?.Dispose();
+                    npc.navAgent.SetMovementEnabled(isOn: false);
+                    Removed++;
+                }
+                catch (Exception e)
+                {
+                    Fail($"remove trader {npc.Id}", e);
+                }
+
+                Object.Destroy(npc.gameObject);
+            }
+            else if (!ReferenceEquals(npc.state, now[npc.Id]))
+            {
+                npc.state = now[npc.Id];
+            }
+        }
+
+        foreach (GameNpcState npc in now.Values)
+        {
+            if (!npcs.Npcs.ContainsKey(npc.id) && npc.isAlive)
+            {
+                try
+                {
+                    MakingActor = true;
+                    GameNpc made = Object.Instantiate(GameMB.Settings.GetNpc(npc.model).prefab);
+                    made.Restore(npc);
+                    ATS_Multiplayer.Services.ActorSyncService.Show(made, false);
+                    Made++;
+                }
+                catch (Exception e)
+                {
+                    Fail($"make trader {npc.id} {npc.model}", e);
+                }
+                finally
+                {
+                    MakingActor = false;
+                }
+            }
+        }
     }
 
     private static void UpdateVillager(VillagersService villagers, Villager villager, Dictionary<int, VillagerState> now, Dictionary<int, ShownActor> before)
@@ -482,6 +682,18 @@ internal static class GuestObjects
             if (was.Alive && !villagerState.isAlive)
             {
                 villager.view.ShowDying(true, null);
+            }
+
+            if (villagerState.isAlive && was.Tasks != TasksOf(villagerState))
+            {
+                try
+                {
+                    RefreshBrain(villager);
+                }
+                catch (Exception e)
+                {
+                    Fail($"restore the tasks of villager {villager.Id}", e);
+                }
             }
 
             if (was.Carried.name != villagerState.carriedGood.name || was.Carried.amount != villagerState.carriedGood.amount)
@@ -532,7 +744,7 @@ internal static class GuestObjects
                     MakingActor = true;
                     Automaton made = Object.Instantiate(GameMB.Settings.GetAutomaton(automaton.model).prefab);
                     made.Restore(automaton);
-                    made.Hide();
+                    ATS_Multiplayer.Services.ActorSyncService.Show(made, false);
                     Made++;
                 }
                 catch (Exception e)
@@ -555,7 +767,7 @@ internal static class GuestObjects
             Villager villager = Object.Instantiate(GameMB.Settings.GetRace(state.race).GetPrefabFor(state.isMale));
             villager.Restore(state);
             // Hidden until its first position from the host (ActorSyncService)
-            villager.Hide();
+            ATS_Multiplayer.Services.ActorSyncService.Show(villager, false);
             Made++;
             RevealRace(villager);
         }
@@ -614,7 +826,6 @@ internal static class GuestObjects
             ViewEvents.Raise(villagers.villagerRemovedSubject, villager);
             ViewEvents.Raise(villagers.villagersChangedSubject, Unit.Default);
             villager.mainRoutine?.Dispose();
-            villager.brain.KillBrain();
             villager.navAgent.SetMovementEnabled(isOn: false);
             Removed++;
         }
@@ -639,6 +850,7 @@ internal static class GuestObjects
         ["removed"] = Removed,
         ["gladesOpened"] = GladesOpened,
         ["unlocked"] = Unlocked,
+        ["brainsRefreshed"] = BrainsRefreshed,
         ["failed"] = Failed,
         ["lastError"] = LastError,
     };

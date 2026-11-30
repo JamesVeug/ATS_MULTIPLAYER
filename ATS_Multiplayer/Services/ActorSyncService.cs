@@ -6,6 +6,7 @@ using System.Text;
 using ATS_Multiplayer.StateSync;
 using Eremite.Characters;
 using Eremite.Characters.Automatons;
+using Eremite.Characters.Npcs;
 using Eremite.Characters.Villagers;
 using Eremite.Controller;
 using Eremite.Services;
@@ -19,7 +20,7 @@ using UnityEngine;
 namespace ATS_Multiplayer.Services;
 
 /// <summary>
-/// R-08: a guest's villagers and automatons are puppets of the host's. Five times a second the host sends where each one
+/// R-08: a guest's villagers, automatons and traders are puppets of the host's. Five times a second the host sends where each one
 /// is, its rotation, whether it is shown (a villager inside a building is not) and its animator's flags (working,
 /// building, carrying, the gathering animations) in unreliable packets (<see cref="ActorMotionNetworkEvent"/>; a lost
 /// one is replaced by the next). A guest plays them back a moment behind, between the two samples around that moment, so
@@ -121,10 +122,16 @@ internal class ActorSyncService : ANetworkService
         {
             yield return automaton;
         }
+
+        foreach (GameNpc npc in ((NpcsService)Game.NpcsService).Npcs.Values)
+        {
+            yield return npc;
+        }
     }
 
     private static Actor Find(int id) => Game.VillagersService.Villagers.TryGetValue(id, out Villager villager) ? villager :
-        ((AutomatonsService)Game.AutomatonsService).Automatons.TryGetValue(id, out Automaton automaton) ? automaton : null;
+        ((AutomatonsService)Game.AutomatonsService).Automatons.TryGetValue(id, out Automaton automaton) ? automaton :
+        ((NpcsService)Game.NpcsService).Npcs.TryGetValue(id, out GameNpc npc) ? npc : null;
 
     // LateUpdate, not Update: ANetworkService's own private Update sends the queued packets
     private void LateUpdate()
@@ -329,14 +336,7 @@ internal class ActorSyncService : ANetworkService
             if (!puppet.HasPose || shownBy.Shown != puppet.Shown)
             {
                 puppet.Shown = shownBy.Shown;
-                if (puppet.Shown)
-                {
-                    actor.Show();
-                }
-                else
-                {
-                    actor.Hide();
-                }
+                Show(actor, puppet.Shown);
             }
 
             puppet.HasPose = true;
@@ -346,6 +346,38 @@ internal class ActorSyncService : ANetworkService
                 puppet.Flags = shownBy.Flags;
                 puppet.FlagsSet = true;
             }
+        }
+    }
+
+    /// <summary>
+    /// The game's show or hide (its model parts and the click collider), or, for an actor whose view has no such parts
+    /// (an automaton cart), its renderers and collider.
+    /// </summary>
+    public static void Show(Actor actor, bool shown)
+    {
+        ActorView view = actor.ActorView;
+        if (view != null && view.uiParent != null && view.modelParents != null && view.modelParents.All(p => p != null))
+        {
+            if (shown)
+            {
+                actor.Show();
+            }
+            else
+            {
+                actor.Hide();
+            }
+
+            return;
+        }
+
+        foreach (Renderer renderer in actor.GetComponentsInChildren<Renderer>(true))
+        {
+            renderer.enabled = shown;
+        }
+
+        if (actor.clickCollider != null)
+        {
+            actor.clickCollider.enabled = shown;
         }
     }
 

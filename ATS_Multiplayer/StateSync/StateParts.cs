@@ -453,6 +453,41 @@ internal sealed class ActorsPart : FieldPart
     public override void After(SettlementState state, object before) => GuestObjects.AfterActors(state, before);
 }
 
+/// <summary>
+/// The trader's visit (a trader is no walking villager here: its visit is state, shown at the trading post), the extra
+/// visits, the trade routes. The hook raises the trader's arrival and departure to the views (the trading post's sound,
+/// the alerts, the trader's panel).
+/// </summary>
+internal sealed class TradePart : FieldPart
+{
+    public TradePart() : base(nameof(SettlementState.trade), 1f)
+    {
+    }
+
+    private static bool InVillage(TradeState trade) => trade.visit != null && trade.visit.arrivalTime > trade.lastDeparture;
+
+    public override object Before(SettlementState state) => (InVillage(state.trade), state.trade.visit);
+
+    public override void After(SettlementState state, object before)
+    {
+        (bool wasHere, TraderVisitState visit) = ((bool, TraderVisitState))before;
+        bool here = InVillage(state.trade);
+        if (Services.TradeService is not TradeService trade || here == wasHere)
+        {
+            return;
+        }
+
+        if (here)
+        {
+            ViewEvents.Raise(trade.traderArrivedSubject, state.trade.visit);
+        }
+        else
+        {
+            ViewEvents.Raise(trade.traderDeparturedSubject, visit);
+        }
+    }
+}
+
 /// <summary>The parts the host sends, in the order a guest's game takes them.</summary>
 internal static class StateParts
 {
@@ -468,6 +503,8 @@ internal static class StateParts
         new MapPart(),
         new BuildingsPart(),
         new ActorsPart(),
+        // The trader (R-11's first part)
+        new TradePart(),
     };
 
     public static StatePart Find(string name) => All.FirstOrDefault(p => p.Name == name);

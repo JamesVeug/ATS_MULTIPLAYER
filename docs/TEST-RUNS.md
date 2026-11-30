@@ -2,6 +2,26 @@
 
 What has been seen working in the running game, newest first. Two copies on one machine through the ATS_MCP harness unless a run says otherwise (`CLAUDE.md`, Testing a change).
 
+## 2026-11-30: what R-06 to R-08 had not seen: a move, deaths, automatons, the trader, the panels
+
+Game 1.11.5R, mod 0.1.0, Direct transport, port 7790, as the run below (host `MCP Test Tutorial`'s settlement, guest `MCP Test 2`), the host acting through the harness and the game's own debug console (`test_command`). Three runs; the last on the final build.
+
+Seen:
+
+- **A building moved.** The harness had no tool to move one: `build_move` was added to it (ATS_MCP), which runs the game's own mover (the move paid, the original lifted, a copy checked with the game's placing check, the mover's finish) with the field given instead of a click. A finished shelter moved on the host from 62,60 to 59,57 (and back in the last run) was made again on its new field on the guest; a move onto the hearth was refused and the shelter stayed on both.
+- **A death and a leaving.** `villager.kill 1` and `villager.leave Beaver 1` on the host: both villagers went from the guest, counts per species equal (3 left). The host's news said "A Human (Builder) died!" and "A Beaver (Woodcutter) left!"; the guest's news has neither (R-12).
+- **Automatons.** `effect.add "Spawn Storage Automaton"` and `"Large Automaton in All Woodcutters"` on the host: a hauler cart and a large woodcutter automaton made on the guest and moving there with the host's. The first try failed for the cart (its view lacks the model parts the game's hide expects): it is now shown and hidden by its renderers.
+- **The trader.** No trader is a walking character in this game: a visit is trade state, shown at the trading post. The `trade` part was added: `trader.arrive` on the host (a trading post built first) and the guest's trader status said the same trader was there with the same time left (79 s), its portrait over the trading post (the views told of the arrival: the trading post, the trader's panel, the trader indicator); `trader.leave` and both said it had gone, the next coming.
+- **The panels.** With both paused, the hearth's, the camp's, the shelter's, the trading post's and the warehouse's status read the same on both (`building_status`); screenshots of the hearth's panel (fuels, sacrifices, hearth level) and the shelter's (residents 3/3, the same names) identical. The camp's panel showed the workers' tasks from the guest's own frozen brains ("Going to a gathering node" where the host's were "Gathering"): a villager's brain is now restored from the host's task stack when it changes (14 restored in the last run), and one of the two workers then read the host's task; the other still read "Going to a gathering node" with its task stack equal to the host's (that task's words come from more than its saved state). The camp's "Effects & Perks" differs (R-10).
+- **Paused at the end of the last run**: every part this mod sends equal, the trade part included; only effects, stats and hostility differ (R-10).
+- No error or exception from this mod in either log.
+
+Not checked:
+
+- Ore, a lake or a spring used up (none ran out); a tree that grows; one of the game's NPCs (made by an effect: none in this settlement).
+- A workshop's recipes and their progress (none built), a camp's mode changed on the host and seen on the guest's panel.
+- A guest placing or moving a building itself: it still happens on its own game only (C-01 to C-03 send it to the host).
+
 ## 2026-11-30: buildings, the map, villagers (R-06, R-07, R-08)
 
 Game 1.11.5R, mod 0.1.0, Direct transport, port 7790. Host instance 2 on `MCP Test Tutorial` continuing its saved settlement (Royal Woodlands, year 3 Drizzle, 5 villagers, a woodcutters' camp, the warehouse and the hearth), guest instance 3 on `MCP Test 2`, joined at the host's menu; the host pressed Continue with the hold kept. Both copies in the background at about one frame a second (the desktop locked). Four runs: the first found the faults below, the last ran the whole check on the final build.
