@@ -1033,6 +1033,8 @@ internal static class StateParts
         // C-06: the settlement's prefs that feed its simulation, and the main storage's limits kept in the profile
         new PrefsPart(),
         new StoragePrefsPart(),
+        // C-11: the settlement's conditions (its cycle abilities' charges)
+        new FieldPart(nameof(SettlementState.conditions), 2f),
     };
 
     public static StatePart Find(string name) => All.FirstOrDefault(p => p.Name == name);

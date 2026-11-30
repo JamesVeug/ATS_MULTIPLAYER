@@ -82,4 +82,22 @@ internal static class GuestObjects_Patches
             __instance.ActorView.ShowVelocity(ActorSyncService.Instance.VelocityOf(__instance.Id));
         }
     }
+
+    /// <summary>
+    /// A worker's carried good as its panel shows it, while its task takes goods from a storage: the storage's lock for it is
+    /// the host's simulation's, never on a guest's game (locks are not state), so a guest shows no good there instead of
+    /// the game's missing key (seen opening the hearth's panel with its firekeeper fetching fuel).
+    /// </summary>
+    [HarmonyPatch(typeof(LockedGoodsCollection), nameof(LockedGoodsCollection.PeekLockedGood))]
+    [HarmonyPrefix]
+    private static bool NoLockOnGuest(LockedGoodsCollection __instance, int owner, ref Eremite.Model.Good __result)
+    {
+        if (!GuestSimulation.Off || __instance.locks.ContainsKey(owner))
+        {
+            return true;
+        }
+
+        __result = Eremite.Model.Good.None;
+        return false;
+    }
 }

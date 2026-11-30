@@ -27,7 +27,7 @@ internal static class TestCall
         "{on: 'building' | 'storage' (a building's product storage) | 'service' (name: a property of the game's services, e.g. StoragePrefsService) | " +
         "'panel' (name: a UI component's full type name; the first active one ({includeInactive: true}: or not), or the one whose fields match {match: {'state.model': '...'}}) | " +
         "'lake' | 'deposit' | 'tree' (by x, y), id, x, y, name, match, method, args}. Each argument by its parameter's type: a number, bool or string " +
-        "(an enum by name), {good, amount}, {recipe: model} (of building id), {ingredient: good, recipe, set?} (of building id), {delivery: good} " +
+        "(an enum by name), {good, amount}, {effect: name}, {recipe: model} (of building id), {ingredient: good, recipe, set?} (of building id), {delivery: good} " +
         "(of building id), {building: id}, {deposit: [x, y]}, {lake: [x, y]}, {institutionRecipe: index}. Returns what the method returned; " +
         "on a guest see guest_actions for what was asked.";
 
@@ -140,6 +140,11 @@ internal static class TestCall
             if (spec["good"] != null && type == typeof(Good))
             {
                 return new Good(spec.Value<string>("good"), spec.Value<int?>("amount") ?? 1);
+            }
+
+            if (spec["effect"] != null)
+            {
+                return Eremite.GameMB.Settings.GetEffect(spec.Value<string>("effect"));
             }
 
             if (spec["building"] != null)

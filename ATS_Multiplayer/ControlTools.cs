@@ -107,6 +107,9 @@ internal static class ControlTools
         Add(addTool, "test_call", TestCall.Description, false,
             "{\"type\":\"object\",\"properties\":{\"on\":{\"type\":\"string\"},\"id\":{\"type\":\"integer\"},\"x\":{\"type\":\"integer\"},\"y\":{\"type\":\"integer\"},\"name\":{\"type\":\"string\"},\"match\":{\"type\":\"object\"},\"includeInactive\":{\"type\":\"boolean\"},\"method\":{\"type\":\"string\"},\"args\":{\"type\":\"array\"}},\"required\":[\"on\",\"method\"]}",
             TestCall.Call);
+        Add(addTool, "test_spawn_building", "TEST AID (C-08), on the host in a settlement: a finished building of {model} on the field {x, y} made as the game makes one outside the build menu (a glade's event, a building an effect spawns: BuildingCreator.CreateCompletedBuilding); without {model}, the glade events' models.", false,
+            "{\"type\":\"object\",\"properties\":{\"model\":{\"type\":\"string\"},\"x\":{\"type\":\"integer\"},\"y\":{\"type\":\"integer\"}}}",
+            TestSpawnBuilding);
         Add(addTool, "test_state_damage", "TEST AID (R-13), on a guest in the host's settlement: changes one part of this game's state by hand, as a fault would ({part}: gameObjectives, goods, hostility, effects or buildings); the checks find it within seconds and put it right with the host's part, written in place (state_sync: repairs).", false,
             "{\"type\":\"object\",\"properties\":{\"part\":{\"type\":\"string\"}},\"required\":[\"part\"]}",
             args => Json(new Dictionary<string, object> { ["done"] = Session.Instance.State.TestDamage(Parse(args).Value<string>("part")) }));
@@ -362,6 +365,30 @@ internal static class ControlTools
             },
         };
         return Json(status);
+    }
+
+    private static string TestSpawnBuilding(string args)
+    {
+        if (GuestSimulation.Off)
+        {
+            throw new InvalidOperationException("only the host's game makes buildings");
+        }
+
+        if (Eremite.Controller.GameController.Instance?.GameServices == null)
+        {
+            throw new InvalidOperationException("this game is in no settlement");
+        }
+
+        JObject json = Parse(args);
+        string name = json.Value<string>("model");
+        if (name == null)
+        {
+            return Json(new Dictionary<string, object> { ["relics"] = Eremite.GameMB.Settings.Relics.Select(r => r.Name).ToList() });
+        }
+
+        Eremite.Buildings.BuildingModel model = Eremite.GameMB.Settings.GetBuilding(name) ?? throw new ArgumentException($"no building {name}");
+        Eremite.Buildings.Building building = new Eremite.Buildings.BuildingCreator().CreateCompletedBuilding(model, new Vector2Int(json.Value<int>("x"), json.Value<int>("y")));
+        return Json(new Dictionary<string, object> { ["made"] = building.Id, ["model"] = model.Name, ["field"] = new[] { building.Field.x, building.Field.y } });
     }
 
     private static string TestBuildingAction(string args)

@@ -107,47 +107,6 @@ internal static partial class GuestActions
         // ---- C-02 to C-04: asked of the host, added by the static constructor (GuestActions.Construction.cs, GuestActions.Workers.cs) ----
 
         // ---- the rest of the audit: refused on a guest, by name, until the item named shares it ----
-        R("Eremite.Buildings.UI.Relics.RelicPanel", "OnDecisionChanged", "choose a glade event's decision", "C-08"),
-        R("Eremite.Buildings.UI.Relics.RelicDecisionSlot", "OnGoodChanged", "change a glade event's goods", "C-08"),
-        R("Eremite.Buildings.UI.Relics.RelicProgressPanel", "OnGoodChanged", "change a glade event's goods", "C-08"),
-        R("Eremite.Buildings.UI.Relics.RelicRewardsPanel", "OnEfffectPrioChanged", "order a glade event's rewards", "C-08"),
-        R("Eremite.Buildings.UI.Relics.RelicRewardsSetSlot", "OnEfffectPrioChanged", "order a glade event's rewards", "C-08"),
-        R("Eremite.Buildings.UI.RelicStoragePanel", "OnGoodPrioChanged", "order a glade event's goods", "C-08"),
-        R("Eremite.Buildings.Relic", "StartInvestigation", "start a glade event", "C-08"),
-        R("Eremite.Buildings.Relic", "Cancel", "cancel a glade event", "C-08"),
-        R("Eremite.Services.OrdersService", "CompleteOrder", "deliver an order", "C-09"),
-        R("Eremite.Services.OrdersService", "SwitchOrderTracking", "track an order", "C-09"),
-        R("Eremite.Services.HearthService", "SetCanBeBurned", "change the hearth's fuels", "C-09"),
-        R("Eremite.Services.HearthService", "SetPriority", "change the hearth's fuels", "C-09"),
-        R("Eremite.Buildings.UI.HearthEffectButton", "OnValueChanged", "change a sacrifice", "C-09"),
-        R("Eremite.Buildings.Hearth", "SetSacrificeEffectLevel", "change a sacrifice", "C-09"),
-        R("Eremite.Buildings.UI.HearthPanel", "OnStormToggleClicked", "change the sacrifices after the storm", "C-09"),
-        R("Eremite.Services.TradeService", "CompleteTrade", "trade with the trader", "C-10"),
-        R("Eremite.Services.TradeService", "ForceArrival", "call the trader", "C-10"),
-        R("Eremite.Buildings.UI.Trade.TraderPanel", "Assault", "assault the trader", "C-10"),
-        R("Eremite.Services.TradeRoutesService", "AcceptOffer", "start a trade route", "C-10"),
-        R("Eremite.View.HUD.TradeRoutes.TownOfferSlot", "MoreClicked", "change a trade route", "C-10"),
-        R("Eremite.View.HUD.TradeRoutes.TownOfferSlot", "LessClicked", "change a trade route", "C-10"),
-        R("Eremite.Services.TradeRoutesService", "ExtendOffer", "extend a town's offers", "C-10"),
-        R("Eremite.View.HUD.TradeRoutes.ActiveRouteSlot", "Collect", "collect a trade route", "C-10"),
-        R("Eremite.Services.TradeRoutesService", "Collect", "collect a trade route", "C-10"),
-        R("Eremite.View.HUD.TradeRoutes.TradeRoutesPopup", "OnAutoCollectClicked", "change the trade routes' collecting", "C-10"),
-        R("Eremite.View.HUD.TradeRoutes.TradeRoutesPopup", "OnOnlyAvailableClicked", "change the trade routes' list", "C-10"),
-        R("Eremite.Services.NeedsService", "SetPermision", "change what a species may consume", "C-11"),
-        R("Eremite.View.HUD.FavoringButton", "OnClick", "favour a species", "C-11"),
-        R("Eremite.Services.ResolveService", "FavorRace", "favour a species", "C-11"),
-        R("Eremite.Services.ResolveService", "StopFavoringRace", "stop favouring a species", "C-11"),
-        R("Eremite.Buildings.Workshop", "UnlockRainpunk", "install rain engines", "C-11"),
-        R("Eremite.Buildings.UI.Rainpunk.EnginePanel", "OnPressureLMB", "change an engine's pressure", "C-11"),
-        R("Eremite.Buildings.UI.Rainpunk.EnginePanel", "OnPressureRMB", "change an engine's pressure", "C-11"),
-        R("Eremite.Buildings.UI.Rainpunk.BuildingRainpunkPanel", "OnStopClicked", "stop the engines", "C-11"),
-        R("Eremite.View.HUD.Rainpunk.BlightHUD", "StopAllEngines", "stop the engines", "C-11"),
-        R("Eremite.Buildings.Workshop", "InsertFuelRod", "insert a fuel rod", "C-11"),
-        R("Eremite.View.Popups.Recipes.PaymentSlot", "OnButtonClicked", "pay a payment", "C-11"),
-        R("Eremite.Services.PaymentsService", "Pay", "pay a payment", "C-11"),
-        R("Eremite.View.Popups.Recipes.PaymentSlot", "OnTypeChanged", "change a payment's automatic payment", "C-11"),
-        R("Eremite.Buildings.UI.CycleAbilitiesPanel", "OnAbilityPicked", "use a cycle ability", "C-11"),
-        R("Eremite.Services.BlightService", "SetBlightPostLimit", "change the blight post's limit", "C-11"),
         R("Eremite.Buildings.UpgradableBuilding", "Upgrade", "upgrade a building", "C-12"),
         R("Eremite.Buildings.Port", "LockDecision", "send an expedition", "C-12"),
         R("Eremite.Buildings.Port", "CancelDecision", "cancel an expedition", "C-12"),
@@ -184,6 +143,11 @@ internal static partial class GuestActions
         R("Eremite.Services.NewcomersService", "PickGroup", "take newcomers", "V-04"),
         R("Eremite.Services.OrdersService", "OrderPicked", "pick an order", "V-05"),
         R("Eremite.Services.ReputationService", "Abandon", "abandon the settlement", "E-02"),
+        // Opening a glade event's panel, an order's slot or a black market offer marks it seen in the state: the host's to mark
+        new() { TypeName = "Eremite.Buildings.UI.Relics.RelicPanel", Method = "SetAsSeen", Words = "mark a glade event seen", Silent = true },
+        new() { TypeName = "Eremite.View.HUD.Orders.OrderActiveSlot", Method = "SetAsSeen", Words = "mark an order seen", Silent = true },
+        new() { TypeName = "Eremite.View.HUD.Orders.OrderToPickSlot", Method = "SetAsSeen", Words = "mark an order seen", Silent = true },
+        new() { TypeName = "Eremite.Buildings.UI.BlackMarkets.BlackMarketOfferSlot", Method = "SetAsSeen", Words = "mark an offer seen", Silent = true },
         // Opening the blueprints' popup checks its options and swaps a bad one by a draw: the host's are its to check
         new() { TypeName = "Eremite.Services.ReputationRewardsService", Method = "ValidateCurrentOptions", Words = "check the blueprints", Item = "V-03", Silent = true },
     };
@@ -195,6 +159,10 @@ internal static partial class GuestActions
         Inventory.AddRange(ProductionActions());
         Inventory.AddRange(StorageActions());
         Inventory.AddRange(ResourceActions());
+        Inventory.AddRange(GladeActions());
+        Inventory.AddRange(HearthActions());
+        Inventory.AddRange(TradeActions());
+        Inventory.AddRange(NeedsActions());
 
         // The other buildings' recipe switches are asked of the host the same way as a workshop's
         foreach (Action recipe in Inventory.Where(a => a.Method == "SwitchProductionOf" && a.TypeName != null))
@@ -276,6 +244,10 @@ internal static partial class GuestActions
         RegisterProductionHandlers();
         RegisterStorageHandlers();
         RegisterResourceHandlers();
+        RegisterGladeHandlers();
+        RegisterHearthHandlers();
+        RegisterTradeHandlers();
+        RegisterNeedsHandlers();
     }
 
     private static bool Prefix(MethodBase __originalMethod, object __instance, object[] __args) => Let(__originalMethod, __instance, __args);
@@ -375,7 +347,10 @@ internal static partial class GuestActions
     {
         s_Refused[action.Words] = (s_Refused.TryGetValue(action.Words, out int n) ? n : 0) + 1;
         Plugin.Log.LogInfo($"A guest's action refused: {action.Words} ({action.Type.Name}.{action.Method}, shared with {action.Item ?? "nothing yet"}).");
-        SayRefused($"Only the host can {action.Words} for now.");
+        // C-12: the special buildings' actions are the host's in the milestone (Assumptions): named as not shared yet
+        SayRefused(action.Item == "C-12"
+            ? $"Only the host can {action.Words}: not shared yet."
+            : $"Only the host can {action.Words} for now.");
     }
 
     /// <summary>A refusal said on a guest's game: in its news (once in two seconds for the same words), with the failed sound.</summary>

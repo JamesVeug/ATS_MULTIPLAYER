@@ -2,6 +2,33 @@
 
 What has been seen working in the running game, newest first. Two copies on one machine through the ATS_MCP harness unless a run says otherwise (`CLAUDE.md`, Testing a change).
 
+## 2026-12-01: glade events, orders, the hearth, trade, needs from a guest (C-08 to C-12)
+
+Game 1.11.5R, mod 0.1.0, Direct transport, port 7790. Host instance 2 on `MCP Test Tutorial` continuing its settlement (Royal Woodlands, Forest Map 04; a Crude Workstation and a Trading Post placed from the guest and built), guest instance 3 on `MCP Test 2`, joined in the settlement. Three runs (fixes between them). The guest's actions through the harness's tools where they reach the game's handlers (`hearth_fuel`, `hearth_sacrifice`, `order_track`, `order_deliver`, `trader_call`, `trader_trade`, `trader_buy_perk`), otherwise `test_call`. Glade events: none in reach, so the host made one with the new test aid `test_spawn_building` (as the game makes one in a glade or by an effect: `BuildingCreator.CreateCompletedBuilding`), an Ancient Shrine beside the settlement.
+
+Seen:
+
+- **C-08, glade events.** On the guest, the shrine's panel open: its second decision chosen and its good picked: the same on both. With a worker assigned from the guest, started from the guest: the host's own panel check passed and the event started on both; started again: refused, "Start a glade event: that glade event has started already" (the first request stands). Cancelled from the guest: stopped on both. Earlier, with no worker, the host refused the start with its panel's check; with the console's glade-event debug on, a start finished the event at once and it went from both maps (its reputation reward taken).
+- **C-09, orders.** The host picked two orders (picking is V-05's). On the guest the second was untracked (the same on both) and the first delivered (with the console's order debug on both, as nothing had been gathered for it): completed on both.
+- **C-09, the hearth.** Coal allowed with priority 2, the wood sacrifice set to level 1 and later 0, "stop sacrificing after the storm" switched on: the same on both.
+- **C-10, trade.** The trader, 558 s away, called from the guest: it arrived on both 20 s later. A deal from the guest, 10 parts for 15 amber: the same goods on both sides on both games. A perk bought with that amber: sold on both. The assault from the guest's trader panel: done by the host (the trader gone, recorded as assaulted on both; the result popup on the host's game).
+- **C-11.** Roots no longer allowed as raw food, the blight post's limit set to 4: the same on both. A species favoured from the guest: refused by the host as the button would be, "at least two species are needed to favour one" (the settlement has Lizards only).
+- **C-12.** The altar's offerings changed on the guest: refused, "Only the host can change the altar's offerings: not shared yet."
+- **C-08, the last run.** A new shrine's panel opened on the guest: nothing written (all parts equal, no repair); its first decision's rewards reordered from the guest (Ancient Tablet a place up): the same order on both.
+- **Nothing a guest does changes its own state.** All 30 parts equal after each action, but for the two found below; 1,291 checks passed in the first run and 249 in the last, with no repair. Every refusal of the host's reached the guest's news.
+
+Found and fixed on the way:
+
+- **The guest marked a glade event seen.** Opening its panel writes `seen` into the event's state (the checks repaired it each time). Now stopped silently on a guest, with the same for an order's slots and a black market offer.
+- **A favour the game undid.** The host favoured the only species, which the game's own update stopped at once: the host now refuses with the favour button's checks.
+- **An error on the guest opening the hearth's panel.** A worker fetching goods shows the good its storage locked for it; a guest's storage has no locks (they are the host's simulation's), and the game threw. Now a guest shows no good there.
+
+Not checked:
+
+- Rain engines and fuel rods (this profile has no rainpunk), payments and cycle abilities (none in this settlement), the trade routes (not unlocked), an extra trader's visit, an order delivered for real (gathered goods).
+- The order of a glade event's goods once it has some (its storage panel), and whether the hearth panel's error is gone for good: the last run opened the panel six times with time running and logged nothing, but the firekeeper was not seen fetching fuel at those moments.
+- A real mouse.
+
 ## 2026-12-01: production settings, storage and trees from a guest (C-05, C-06, C-07)
 
 Game 1.11.5R, mod 0.1.0, Direct transport, port 7790. Host instance 2 on `MCP Test Tutorial` continuing its settlement (Royal Woodlands, Forest Map 04), guest instance 3 on `MCP Test 2`, joined in the settlement. Two runs (the second a new build with the fixes below). In each a Crude Workstation, a Woodcutters' Camp, a Shelter and a Primitive Forager's Camp were placed from the guest and built by the host's builders at 3x (60 wood added on the host with the harness's `test_goods`), the workstation staffed from the guest. The host paused for the checks. The guest's actions went through the harness's tools where those reach the game's handlers (`recipe_set`'s limits, `trees_mark`, `glade_path`), otherwise through the new test aid `test_call`, which calls the game's own handler as a click does (a button's handler on the panel open on the guest, a service's method).
