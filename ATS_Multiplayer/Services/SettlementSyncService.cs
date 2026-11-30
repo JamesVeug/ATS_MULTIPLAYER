@@ -68,6 +68,17 @@ internal class SettlementSyncService : ANetworkService
         OnReceivedPacket<SettlementHoldNetworkEvent>(OnSettlementHold);
         OnPreSendPacket<SettlementReadyNetworkEvent>(_ => true);
         OnReceivedPacket<SettlementReadyNetworkEvent>(OnSettlementReady);
+        OnPreSendPacket<SettlementEndNetworkEvent>(_ => true);
+        OnReceivedPacket<SettlementEndNetworkEvent>(OnSettlementEnd);
+    }
+
+    /// <summary>E-01, E-02: the host answered its result screen.</summary>
+    private void OnSettlementEnd(SettlementEndNetworkEvent end)
+    {
+        if (!m_RealtimeLayer.LocalPlayerIsHost)
+        {
+            SettlementEnd.OnHostAnswer((SettlementEnd.Choice)end.Choice, end.Key);
+        }
     }
 
     public override void OnRoomStatusChanged(IRoom Room, RoomChangeType roomChangeType)
@@ -424,6 +435,7 @@ internal class SettlementSyncService : ANetworkService
         ["keepHolding"] = KeepHolding,
         ["clockHeldHere"] = m_LockedClock != null,
         ["readyReports"] = ReadyReports,
+        ["end"] = SettlementEnd.Report(),
     };
 }
 
@@ -503,6 +515,47 @@ internal readonly struct SettlementHoldNetworkEvent : INetworkEvent
         {
             writer.Write(Key ?? "");
             writer.Write(Waiting ?? "");
+        }
+
+        return stream.ToArray();
+    }
+}
+
+/// <summary>
+/// E-01, E-02: the host's answer to its settlement's result screen (<see cref="SettlementEnd.Choice"/>), for the settlement
+/// of that key. Host-sequenced: a guest whose snapshot came after it has the answer's outcome in its state already.
+/// </summary>
+internal readonly struct SettlementEndNetworkEvent : INetworkEvent
+{
+    public PacketCodes PacketCode => AtsPackets.SettlementEnd;
+
+    public readonly Packet Packet;
+    public readonly byte Choice;
+    public readonly string Key;
+
+    public SettlementEndNetworkEvent(Packet packet, BinaryReader reader)
+    {
+        Packet = packet;
+        Choice = reader.ReadByte();
+        Key = reader.ReadString();
+    }
+
+    public SettlementEndNetworkEvent(Packet packet, byte choice, string key)
+    {
+        Packet = packet;
+        Choice = choice;
+        Key = key ?? "";
+    }
+
+    public static void Broadcast(byte choice, string key) => BroadcastNetworkEvent.Broadcast(typeof(SettlementEndNetworkEvent), choice, key ?? "");
+
+    public byte[] Serialize()
+    {
+        using MemoryStream stream = new MemoryStream();
+        using (BinaryWriter writer = new BinaryWriter(stream, Encoding.UTF8, true))
+        {
+            writer.Write(Choice);
+            writer.Write(Key ?? "");
         }
 
         return stream.ToArray();

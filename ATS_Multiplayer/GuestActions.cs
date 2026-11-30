@@ -136,7 +136,11 @@ internal static partial class GuestActions
         R("Eremite.View.Popups.CornerstonesLimitPick.CornerstonesLimitPickPopup", "Confirm", "remove a cornerstone", "V-02"),
         // V-03: the wildcard pick stays the host's (the backlog's V-03)
         R("Eremite.View.HUD.WildcardPopup", "Confirm", "pick a wildcard blueprint", "V-03"),
-        R("Eremite.Services.ReputationService", "Abandon", "abandon the settlement", "E-02"),
+        // E-01, E-02: the end of the settlement is the host's; a guest follows its choice (SettlementEnd)
+        R("Eremite.Services.ReputationService", "Abandon", "abandon the settlement", Host),
+        R("Eremite.View.Popups.GameMenuPopup", "MoveOn", "move on to the world map", Host),
+        R("Eremite.View.HUD.Result.GameResultPopup", "BackToWorldMap", "go back to the world map", Host),
+        R("Eremite.View.HUD.Result.GameResultPopup", "ContinueGame", "keep playing", Host),
         // Opening a glade event's panel, an order's slot or a black market offer marks it seen in the state: the host's to mark
         new() { TypeName = "Eremite.Buildings.UI.Relics.RelicPanel", Method = "SetAsSeen", Words = "mark a glade event seen", Silent = true },
         new() { TypeName = "Eremite.View.HUD.Orders.OrderActiveSlot", Method = "SetAsSeen", Words = "mark an order seen", Silent = true },
@@ -343,10 +347,13 @@ internal static partial class GuestActions
         s_Refused[action.Words] = (s_Refused.TryGetValue(action.Words, out int n) ? n : 0) + 1;
         Plugin.Log.LogInfo($"A guest's action refused: {action.Words} ({action.Type.Name}.{action.Method}, shared with {action.Item ?? "nothing yet"}).");
         // C-12: the special buildings' actions are the host's in the milestone (Assumptions): named as not shared yet
-        SayRefused(action.Item == "C-12"
-            ? $"Only the host can {action.Words}: not shared yet."
+        SayRefused(action.Item == "C-12" ? $"Only the host can {action.Words}: not shared yet."
+            : action.Item == Host ? $"Only the host can {action.Words}: you follow their choice."
             : $"Only the host can {action.Words} for now.");
     }
+
+    /// <summary>The item of an action that stays the host's for good (the end of the settlement, E-01, E-02).</summary>
+    private const string Host = "the host's";
 
     /// <summary>A refusal said on a guest's game: in its news (once in two seconds for the same words), with the failed sound.</summary>
     public static void SayRefused(string line)

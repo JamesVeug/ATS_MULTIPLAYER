@@ -20,6 +20,8 @@ internal static class Words
     public static string JoinCaption { get; private set; }
     public static string JoinButton { get; private set; }
     public static string NotNow { get; private set; }
+    public static string ResultWaiting { get; private set; }
+    public static string ResultHostLeaving { get; private set; }
 
     /// <summary>Called in the plugin's Awake: the API adds the texts to the game's with its own, before the menu first loads.</summary>
     public static void Register()
@@ -35,6 +37,9 @@ internal static class Words
         JoinCaption = Add("JoinCaption", "Join the host at this address");
         JoinButton = Add("JoinButton", "Join");
         NotNow = Add("NotNow", "Not now: {0}.");
+        // E-01, E-02: a guest's result screen, whose buttons are the host's
+        ResultWaiting = Add("ResultWaiting", "Waiting for {0}");
+        ResultHostLeaving = Add("ResultHostLeaving", "{0} is going back to the world map");
     }
 
     private static string Add(string name, string english) => LocalizationManager.NewString(Plugin.PLUGIN_GUID, "Menu", name, english);

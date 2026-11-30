@@ -391,11 +391,22 @@ internal sealed class ObjectivesPart : FieldPart
     {
     }
 
+    public override object Before(SettlementState state) => state.gameObjectives.hasWon || state.gameObjectives.hasLost;
+
     public override void After(SettlementState state, object before)
     {
         ReputationService reputation = Services.ReputationService as ReputationService;
         ViewEvents.Set(reputation?.Reputation, state.gameObjectives.reputation);
         ViewEvents.Set(reputation?.ReputationPenalty, state.gameObjectives.reputationPenalty);
+
+        // E-01: the host's settlement won or lost: the guest's views hear it as the game's own result (the result screen
+        // reads the state by itself; the HUDs and tooltips it hides listen for the result)
+        GameObjectivesState objectives = state.gameObjectives;
+        if (before is false && (objectives.hasWon || objectives.hasLost) && reputation != null)
+        {
+            Plugin.Log.LogInfo($"[SettlementEnd] The host's settlement is {(objectives.hasWon ? "won" : "lost")}: telling this game's views.");
+            ViewEvents.Raise(reputation.gameResultSubject, objectives.hasWon);
+        }
 
         // R-11: a blueprint pick comes with reputation, counted by a service a guest's game no longer runs
         ReputationRewardsPart.RefreshWaiting();

@@ -2,6 +2,34 @@
 
 What has been seen working in the running game, newest first. Two copies on one machine through the ATS_MCP harness unless a run says otherwise (`CLAUDE.md`, Testing a change).
 
+## 2026-12-01: the end, and back (E-01 to E-03)
+
+Game 1.11.5R, mod 0.1.0, Direct transport, port 7777. Host instance 2 on `MCP Test Tutorial`, guest instance 3 on `MCP Test 2`. Two runs (a fix between them). Settlements: the host's Royal Woodlands (Forest Map 04) continued and won, then two new ones embarked by the host in the Marshlands (Map 01, abandoned; Map 03, kept). The end through the harness's tools on either copy (`test_force {win}`, `settlement_abandon`, `result_status`, `result_continue`, `settlement_save_quit`, `game_quit`), a drop with the new test aid `test_drop`. The guest's own profile folder was hashed before the run and after each step.
+
+Seen:
+
+- **E-03, a drop.** The guest's connection cut for 10 s and then 15 s (`test_drop`) while the host ran at 2x: noticed after about 12 s, back in the room on the first or second try, synced 20 to 27 s after the drop with no loading screen (the guest kept the settlement on screen), its clock pulled to the host's once; all 30 parts equal, no repair.
+- **E-03, a guest leaves.** The guest's own Save & Quit in the host's settlement left the session: "Left the session. You are back on your own profile."; the host played on alone, its clock running.
+- **E-02, abandoning is the host's.** The guest's Abandon refused: "Only the host can abandon the settlement: you follow their choice." in its alerts; nothing lost on either game.
+- **E-01, a win.** The host's reputation bar filled (`test_force win`): the result screen on both, the same in every number (Settlement Complete!, +30 experience, level 3 at 70/200, 6 Food Stockpiles and a reward, deeds, score 460; screenshots), both clocks stopped. The guest's one button read "Waiting for Host" and could not be pressed, Continue Settlement hidden; pressed anyway through the harness: refused, "Only the host can go back to the world map: you follow their choice.", no load.
+- **E-01, keep playing.** The host's Continue Settlement: the guest's screen closed with it ("Host plays on in the settlement."), both clocks running; all 30 parts equal, no repair.
+- **E-02, Move On.** The guest's Move On (the game menu, the settlement finished) refused. The host's Move On: both on the world map with the new town (3 towns, 2 before), the same world hash.
+- **E-01, a loss; E-02, the result screen's button.** In a new settlement the host abandoned: "You Lost" on both, +0 experience, the guest waiting. The host's Back to World Map: the guest's button read "Host is going back to the world map" and its notice the same, then both on the world map, the same world hash.
+- **E-03, the host closes the session** from inside a third settlement: the guest was told "The host ended the session.", was taken to the main menu on its own profile within 10 s, and the Multiplayer screen opened by itself with "The host ended the session. You are back on your own profile." (screenshot); the host played on alone.
+- **E-03, the host's settlement continued later.** The host's Save & Quit, its session hosted again from the menu and the settlement continued: the guest joined into it, all 30 parts equal. With the guest inside, the host's Save & Quit again: the guest waited on the world map ("The host is in the main menu: you wait here on their world map."), then followed the host back in when it continued, all parts equal.
+- **E-03, the host's game closes** (`game_quit`) with the guest in the settlement: the guest was told at once, home within 13 s, the screen open with why.
+- **The guest's own profile** (`MCP Test 2`): every file the same as before the first run, after every step above.
+
+Found and fixed on the way:
+
+- **A rejoin after a drop failed after a minute.** Back in the room, the guest waited for the main menu or the world map before asking for the host's snapshot, and a guest in the host's settlement is in neither: "this game was not in the menu or on the world map within 60 s", and it went home. Now a guest on the session profile asks from the settlement too, and a snapshot of the settlement it already shows counts as loaded (every part comes whole after its ready report).
+
+Not checked:
+
+- A crash of the host's game or its network gone for good: the guest's recovery tries for a minute, then "Lost the connection to the host, and could not get back in." (not seen).
+- A sealed biome's win (the game's credits on the host), the tutorial's settlements, Ironman, more than two players, a real mouse.
+- The host's world map changes after a win reaching the guest without a reload through the menu (W-02).
+
 ## 2026-12-01: picks and votes (V-01 to V-05)
 
 Game 1.11.5R, mod 0.1.0, Direct transport, port 7790. Host instance 2 on `MCP Test Tutorial` continuing its settlement (Royal Woodlands, Forest Map 04), guest instance 3 on `MCP Test 2`, joined in the settlement. Two runs (the second a new build: the order draw's errors, the votes box's place). Waiting in the settlement: the year's cornerstone (3 options), a blueprint (3), three order slots; newcomers brought by the harness's `test_force`. Picks through the harness's tools (`pick_cornerstone`, `pick_blueprint`, `pick_newcomers`, `order_pick`, which press the game's popups), the setting through `configure {picks}`.

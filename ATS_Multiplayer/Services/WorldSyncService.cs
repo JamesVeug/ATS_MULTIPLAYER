@@ -322,10 +322,14 @@ internal class WorldSyncService : ANetworkService
     /// <summary>The latest files from the host: loaded now, or once the load that is running has ended.</summary>
     private void Take(Dictionary<string, byte[]> files, GameState.Phase hostPhase, string settlement)
     {
-        // Already showing that settlement: nothing to load (its changes come otherwise)
+        // Already showing that settlement: nothing to load (its changes come otherwise: after a drop, E-03, every part whole
+        // once this game reports it loaded)
         if (settlement.Length > 0 && settlement == SettlementSyncService.SettlementKey() && !Loading)
         {
             Log($"Already in the host's settlement {settlement}: nothing to load.");
+            HostPhase = hostPhase;
+            HostSettlement = settlement;
+            WorldLoaded = true;
             return;
         }
 

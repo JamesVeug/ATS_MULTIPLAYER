@@ -190,9 +190,13 @@ internal class SessionSyncService : ANetworkService
         m_RealtimeLayer.SendCustomPacket(PacketCodes.RequestSyncServices, request, host.ActorID);
     }
 
-    /// <summary>A guest's game can take the host's world from the menu or the world map, with no profile change running.</summary>
+    /// <summary>
+    /// A guest's game can take the host's world from the menu or the world map, with no profile change running; or, back
+    /// after a drop (E-03), from the host's settlement it still shows on the session profile.
+    /// </summary>
     private static bool ReadyForAWorld() =>
-        GameState.Current is GameState.Phase.Menu or GameState.Phase.WorldMap && !SessionProfile.Changing;
+        (GameState.Current is GameState.Phase.Menu or GameState.Phase.WorldMap || GameState.Current == GameState.Phase.Game && SessionProfile.Active) &&
+        !SessionProfile.Changing;
 
     private void OnJoinRefused(JoinRefusedNetworkEvent refused)
     {

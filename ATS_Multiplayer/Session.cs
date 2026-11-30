@@ -64,8 +64,44 @@ internal class Session : MonoBehaviour
         Actors = manager.GetComponent<ActorSyncService>();
         News = manager.GetComponent<NewsSyncService>();
         Actions = manager.GetComponent<ActionSyncService>();
-        m_Connection.RoomEndedByHost += _ => Tell("The host ended the session.");
+        m_Connection.RoomEndedByHost += _ =>
+        {
+            Tell("The host ended the session.");
+            m_ShowWhyAtHome = true;
+        };
+        m_Connection.RecoveryStarted += (inRoom, hosted) =>
+        {
+            if (inRoom && !hosted)
+            {
+                Tell("Lost the connection to the host: getting back in…");
+            }
+        };
+        m_Connection.RecoveryEnded += (outcome, inRoom, hosted) =>
+        {
+            if (!inRoom || hosted)
+            {
+                return;
+            }
+
+            switch (outcome)
+            {
+                case RealtimeConnectionController.RecoveryOutcome.Rejoined:
+                    Tell("Back in the host's session.");
+                    break;
+                case RealtimeConnectionController.RecoveryOutcome.RoomGone:
+                    Tell("Lost the connection to the host, and their session has ended.");
+                    m_ShowWhyAtHome = true;
+                    break;
+                case RealtimeConnectionController.RecoveryOutcome.GaveUp:
+                    Tell("Lost the connection to the host, and could not get back in.");
+                    m_ShowWhyAtHome = true;
+                    break;
+            }
+        };
     }
+
+    // E-03: the session ended under this guest (not by its own Leave): the Multiplayer screen opens at home with why
+    private bool m_ShowWhyAtHome;
 
     public static void Tell(string message)
     {
@@ -135,7 +171,7 @@ internal class Session : MonoBehaviour
         }
 
         return phase == GameState.Phase.Game
-            ? (hosting ? "a session is hosted from the main menu or the world map: settlements are not shared yet" : "leave your settlement first: a session is joined from the main menu or the world map")
+            ? (hosting ? "a session is hosted from the main menu or the world map: Save & Quit, host, then continue the settlement" : "leave your settlement first: a session is joined from the main menu or the world map")
             : $"the game is not ready ({phase})";
     }
 
@@ -184,6 +220,7 @@ internal class Session : MonoBehaviour
         }
 
         Busy = true;
+        m_ShowWhyAtHome = false;
         try
         {
             ApplyConfig();
@@ -315,6 +352,11 @@ internal class Session : MonoBehaviour
             if (home)
             {
                 Tell((Notice.Length > 0 && Time.realtimeSinceStartup - NoticeAt < 60f ? Notice + " " : "") + "You are back on your own profile.");
+                if (m_ShowWhyAtHome)
+                {
+                    // E-03: told on the main menu, in the Multiplayer screen's status line (MenuDoor opens it)
+                    MultiplayerPopup.ReopenUntil = Time.realtimeSinceStartup + 120f;
+                }
             }
             else
             {
@@ -324,6 +366,7 @@ internal class Session : MonoBehaviour
         }
         finally
         {
+            m_ShowWhyAtHome = false;
             m_ReturningHome = false;
             m_StrandedSince = -1f;
         }

@@ -45,6 +45,24 @@ internal static class ControlTools
         Add(addTool, "test_guest_action", "TEST AID: on a guest, try what only the host may do ({action: 'load_game' | 'save'}) and report whether it was refused.", false,
             "{\"type\":\"object\",\"properties\":{\"action\":{\"type\":\"string\"}},\"required\":[\"action\"]}",
             TestGuestAction);
+        Add(addTool, "test_drop", "TEST AID (E-03), on a guest: its connection to the host lost as a network failure would (the socket closed without a word), and the network kept away for {seconds} (default 10). The game tries to get back in (status: recovery) and, once in, is sent the host's world and settlement again.", false,
+            "{\"type\":\"object\",\"properties\":{\"seconds\":{\"type\":\"number\"}}}",
+            args =>
+            {
+                if (Session.Instance.Layer is not RealtimeService.Scripts.DirectLayer.DirectService direct)
+                {
+                    throw new InvalidOperationException("only the Direct connection can lose its connection on purpose");
+                }
+
+                float seconds = Parse(args).Value<float?>("seconds") ?? 10f;
+                bool dropped = direct.SimulateDrop(seconds);
+                if (!dropped)
+                {
+                    throw new InvalidOperationException("this game is no guest in a session");
+                }
+
+                return Json(new Dictionary<string, object> { ["dropped"] = true, ["seconds"] = seconds });
+            });
         Add(addTool, "settlement", "R-01: this game's settlement as fingerprints to compare with another game's: a count and a hash per part of the settlement's state (as the game would save it), the whole's hash (every part but the camera), and with {detail: true} every building and actor by id; {dump: part, id: 'villagers:200'} returns one part, or one building or actor of it, as the game would save it. Null when this game is in no settlement. scripts/dev.sh's mp_compare compares host and guest.", true,
             "{\"type\":\"object\",\"properties\":{\"detail\":{\"type\":\"boolean\"},\"dump\":{\"type\":\"string\"},\"id\":{\"type\":\"string\"}}}",
             args =>
@@ -331,6 +349,14 @@ internal static class ControlTools
             ["isHost"] = session.IsHost,
             ["room"] = session.RoomName,
             ["connection"] = session.Connection.CurrentState.ToString(),
+            // E-03: getting back in after a drop
+            ["recovery"] = new Dictionary<string, object>
+            {
+                ["running"] = session.Connection.IsRecovering,
+                ["last"] = session.Connection.LastRecovery.ToString(),
+                ["tries"] = session.Connection.RecoveryTries,
+                ["lastError"] = session.Connection.RecoveryLastError,
+            },
             ["busy"] = session.Busy,
             ["lastOperation"] = s_LastOperation,
             ["lastResult"] = s_LastResult,

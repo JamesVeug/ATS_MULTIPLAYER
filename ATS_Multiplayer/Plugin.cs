@@ -98,6 +98,8 @@ public class Plugin : BaseUnityPlugin
             new(AtsPackets.HostPhase, Authority.OnlyHost, SequencedType.Host),
             new(AtsPackets.SettlementHold, Authority.OnlyHost, SequencedType.Host),
             new(AtsPackets.SettlementReady, Authority.Everyone, SequencedType.None),
+            // The host's answer to its result screen (E-01, E-02)
+            new(AtsPackets.SettlementEnd, Authority.OnlyHost, SequencedType.Host),
             // The settlement's state (R-04) and clock (R-03): each checks its own versions, so none is sequenced
             new(AtsPackets.StatePart, Authority.OnlyHost, SequencedType.None),
             new(AtsPackets.StateRequest, Authority.Everyone, SequencedType.None),
