@@ -24,7 +24,7 @@ The items are in the order to do them. Each is about one session's work and ends
 
 ## Assumptions (mine: say so to change one)
 
-- A guest's action is sent to the host and shows when the host has done it (a delay of one round trip); a guest's game never changes the settlement by itself.
+- A guest's action is sent to the host and shows when the host has done it (a delay of one round trip); a guest's game never changes the settlement by itself. Prediction comes after (the user, 2026-11-30: "a nice to have once host authoritive works"; After the milestone).
 - The host leaving ends the session: every guest goes back to their own profile. No host migration.
 - Built for up to four players, checked with two.
 - Each player keeps their own camera, selection and game options. Options that feed the simulation (default camp mode, automatic payments, order tracking...) are the host's.
@@ -141,6 +141,7 @@ Last, because the join cannot be checked here (one computer has one Steam accoun
 
 - **S-01 The shared network code's own places for each game.** The repository itself exists since 2026-11-30 (`UnityRealtimeNetworkService`, a submodule here; this mod has its own repository too). Still open in it: each game's own packet codes and service types (now values of the other mod's enums, `AtsPackets.cs`), the Direct transport's connection key per game (now the other mod's name for both), and where a Steam layer on Steamworks.NET lives (N-01: here, or in the shared repository if another game can use it).
 - The special buildings shared (see Assumptions), the wildcard pick voted, votes on the world map (the user named it as a later update, 2026-11-28).
+- **Client-side prediction and correction** (the user, 2026-11-30: a nice to have once host authority works, C-01 to C-12). A guest's game shows its own action at once (a building placed, a worker assigned, a recipe switched) instead of waiting a round trip, and the host's answer confirms it or puts it right: a refused placement taken away with its reason, a different outcome written over the guess. Two players placing on the same spot or moving to it stay decided by the host in the order its requests arrive; the second guess is undone.
 - Action notices ("Guest placed a Woodcutters' Camp") and chat.
 - A public list of open sessions.
 - A README for players, a manifest and an icon for the mod manager.
