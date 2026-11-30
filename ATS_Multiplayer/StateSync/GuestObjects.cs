@@ -195,14 +195,25 @@ internal static class GuestObjects
             s_ViewRefresh[type] = refresh;
         }
 
-        if (refresh == null || !building.BuildingState.finished)
+        if (!building.BuildingState.finished)
         {
             return;
         }
 
         try
         {
-            refresh.Invoke(building, null);
+            // R-09: the idle marker over a production building and a workshop's low-water marker, which its own update draws
+            if (building is ProductionBuilding production)
+            {
+                production.ProductionView?.ShowIdleStatus(production.IsIdle);
+            }
+
+            if (building is Workshop workshop && workshop.view != null)
+            {
+                workshop.view.ShowLowWater(!workshop.IsSleeping.Value && workshop.HasLowWater());
+            }
+
+            refresh?.Invoke(building, null);
         }
         catch (Exception e)
         {
@@ -534,18 +545,18 @@ internal static class GuestObjects
     {
         ActorBrain brain = actor.brain;
         ActorState state = actor.ActorState;
-        if (brain.behaviour == null || brain.behaviour.GetState().type != state.behaviour)
-        {
-            brain.behaviour?.Dispose();
-            brain.SetUpBehaviour();
-        }
-
         foreach (ActorTask task in brain.stack)
         {
-            task.Dispose();
+            task?.Dispose();
         }
 
         brain.stack.Clear();
+
+        // Set up anew each time: its tasks find their workplace as they are set up (a workshop's production task keeps
+        // the workshop), and the villager's workplace may have been made since (R-09)
+        brain.behaviour?.Dispose();
+        brain.SetUpBehaviour();
+
         List<ActorTask> tasks = new List<ActorTask>();
         for (int i = 0; i < state.tasksStack.Count; i++)
         {
@@ -553,14 +564,28 @@ internal static class GuestObjects
         }
 
         brain.behaviour.RestoreStack(tasks, state.tasksStack);
+        if (tasks.Any(t => t == null))
+        {
+            // A task its behaviour does not hold: the brain is left without tasks rather than half made
+            throw new InvalidOperationException($"its behaviour {state.behaviour} has no task for {string.Join(", ", state.tasksStack.Where((_, i) => tasks[i] == null).Select(t => t.type))}");
+        }
+
         for (int i = tasks.Count - 1; i >= 0; i--)
         {
             brain.stack.Push(tasks[i]);
         }
 
-        for (int i = 0; i < brain.stack.Count; i++)
+        try
         {
-            brain.stack.ElementAt(i).InjectState(state.tasksStack.ElementAt(i));
+            for (int i = 0; i < brain.stack.Count; i++)
+            {
+                brain.stack.ElementAt(i).InjectState(state.tasksStack.ElementAt(i));
+            }
+        }
+        catch
+        {
+            brain.stack.Clear();
+            throw;
         }
 
         BrainsRefreshed++;
@@ -568,7 +593,14 @@ internal static class GuestObjects
 
     public static int BrainsRefreshed { get; private set; }
 
-    public static object BeforeActors() => Services.VillagersService.Villagers.ToDictionary(p => p.Key, p => new ShownActor(p.Value.state));
+    /// <summary>Each automaton's task stack as its brain shows it, before the actors part is written.</summary>
+    private static Dictionary<int, string> s_AutomatonTasks = new();
+
+    public static object BeforeActors()
+    {
+        s_AutomatonTasks = ((AutomatonsService)Services.AutomatonsService).Automatons.ToDictionary(p => p.Key, p => TasksOf(p.Value.ActorState));
+        return Services.VillagersService.Villagers.ToDictionary(p => p.Key, p => new ShownActor(p.Value.state));
+    }
 
     public static void AfterActors(SettlementState state, object beforeObject)
     {
@@ -737,6 +769,20 @@ internal static class GuestObjects
 
         foreach (AutomatonState automaton in machines.Values)
         {
+            // R-09: an automaton's brain restored from the host's task stack, as a villager's, so its worker slot reads its task
+            if (automatons.Automatons.TryGetValue(automaton.id, out Automaton shown) && automaton.isAlive &&
+                s_AutomatonTasks.TryGetValue(automaton.id, out string tasks) && tasks != TasksOf(automaton))
+            {
+                try
+                {
+                    RefreshBrain(shown);
+                }
+                catch (Exception e)
+                {
+                    Fail($"restore the tasks of automaton {automaton.id}", e);
+                }
+            }
+
             if (!automatons.Automatons.ContainsKey(automaton.id) && automaton.isAlive)
             {
                 try

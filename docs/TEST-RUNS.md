@@ -2,6 +2,36 @@
 
 What has been seen working in the running game, newest first. Two copies on one machine through the ATS_MCP harness unless a run says otherwise (`CLAUDE.md`, Testing a change).
 
+## 2026-11-30: panels, effects, orders, blueprints, newcomers (R-09, R-10, R-11)
+
+Game 1.11.5R, mod 0.1.0, Direct transport, port 7790. Host instance 2 on `MCP Test Tutorial` continuing its saved settlement (Royal Woodlands, year 3 Clearance, 5 villagers; 3 blueprints, a cornerstone pick and newcomers waiting, 8 order slots to pick), guest instance 3 on `MCP Test 2`, joined at the host's menu, the hold kept until the guest was in. The host acted through the harness and the game's console (`test_command`). Three runs from the same save; the first found the faults below, the second and third ran on the fixed builds.
+
+Seen:
+
+- **The start.** The 13 new parts (effects, hooked and dynamic effects, the institutions' effects, cornerstones, forest mysteries, hostility, blight, content, statistics, orders, blueprints, newcomers) sent whole and written with the others: all 30 parts equal while held.
+- **Effects (R-10).** On the host a cornerstone picked (Large Berry Baskets), two random perks added (`effect.randomPerks 2`), hostility raised by 250 (`hostility.add`, level 0 to 1) and a second cornerstone (Master Blueprint, which unlocks three camps and slows gathering): the guest's perks bar showed the same 6, then 9 perks in the same order, `effects_status` the same text, `hostility_status` the same level, points and sources, the hostility bar's level 1. The guest's views told: the perks panel, the hostility bar, the season effects HUD, the season rewards button.
+- **Through a Storm (R-10's check).** The host run at 3x from Clearance into the Storm and two minutes on (`time_run`): both calendars turned together, the season effects HUD showed the same four forest mysteries on both (the Storm's penalty, Fog at hostility level 1...), the perks bar and the hostility bar the same; paused at the Storm's start and two minutes in, **all 30 parts equal**. No warning or error from this mod in the guest's log.
+- **Orders (R-11's check).** An order picked on the host (Basic Logistics: 35 paths) ran on the guest's orders as on the host's; a path of 11 fields laid on the host and built: the guest's objective said 11/35 as the host's. The order completed on the host (`debug.orders`, delivered): completed on the guest, its reward's perk on the guest's perks bar.
+- **Blueprints.** A blueprint picked on the host (Lumber Mill): the guest's reputation reward button counted 2 waiting, and (second run) the Lumber Mill was in the guest's build menu marked new, its category highlighted.
+- **Newcomers.** Taken on the host: the guest's newcomers had gone too (8 villagers on both); brought again (`newcomers.arrive`): waiting on both.
+- **The trader's offers.** A trader brought on the host: `trader_status` the same on both, offers included.
+- **Panels (R-09).** A Lumber Mill built on the host (`debug.construction`), staffed, two of its recipes switched off and the planks' local limit set to 40; a camp's mode set to "only marked": the guest's panel showed the same recipes on and off, the same limit, the camp's mode; the workshop's worker read the host's task ("Producing", "Going to the workplace" paused); screenshots of the Lumber Mill's panel the same on both, with the marker over it.
+- **Paused after each step of the second and third runs: all 30 parts equal**, the third in the Storm. No warning or error from this mod in either game's log in the third run.
+
+Found and fixed on the way:
+
+- **The build menu.** A blueprint picked on the host reached the guest's state but not its build menu: the menu draws the content service's own list of buildings, made at the load and kept beside the state. The `content` part's hook now makes that list again from the state (and marks a new one new).
+- **A workshop's workers.** On the guest the two Lumber Mill workers read "Thinking": restoring their brains threw (10 times): their behaviour had been set up before their workplace existed on the guest, so its production task held no workshop; the failed restore left empty places in the brain's stack, which broke every later restore. The behaviour is now set up anew at each restore, and a stack that cannot be restored whole is left empty and counted.
+- **Hostility's fingerprint.** Paused, `hostility` differed with the same values: the effects' new source was added to the dictionary of sources in another slot on each game. Fingerprints now take every dictionary in the order of its keys.
+- **The forest mysteries in force** (seen in the second run, fixed for the third): the hostility service keeps them in a list beside the state, made again only on its own level change: on the guest Fog did not act in the Storm (the harness's `forest_mysteries`), though the HUD showed it. The hostility hook now makes the list again; in the third run, in the Storm at hostility level 1, `forest_mysteries` read the same on both.
+- **An automaton's task** (second run, fixed for the third): a camp's automaton read "Going to a gathering node" on the guest and "Idling" on the host with equal state: automatons' brains were never restored from the host's task stack. They are now, as villagers' are; in the third run the camp's automaton and villager read the host's tasks ("Gathering", "Going to a gathering node"), 140 brains restored, none failed.
+
+Not checked:
+
+- A glade event's progress (none within the settlement's reach), a payment, the blight's cysts on a building (no rain engine; `blight.addCysts` changed nothing seen), a hooked effect's progress in a perk's tooltip, an order failing on its timer.
+- The host's alerts ("choose a blueprint", "newcomers are waiting") and the small markers over its hearth and shelter in the Storm are not on the guest's screen (R-12).
+- A guest pressing any of it: its own picks, orders and recipes still change only its own game (C-01 on, V-01 on).
+
 ## 2026-11-30: what R-06 to R-08 had not seen: a move, deaths, automatons, the trader, the panels
 
 Game 1.11.5R, mod 0.1.0, Direct transport, port 7790, as the run below (host `MCP Test Tutorial`'s settlement, guest `MCP Test 2`), the host acting through the harness and the game's own debug console (`test_command`). Three runs; the last on the final build.

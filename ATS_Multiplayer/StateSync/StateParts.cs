@@ -108,6 +108,9 @@ internal sealed class ObjectivesPart : FieldPart
         ReputationService reputation = Services.ReputationService as ReputationService;
         ViewEvents.Set(reputation?.Reputation, state.gameObjectives.reputation);
         ViewEvents.Set(reputation?.ReputationPenalty, state.gameObjectives.reputationPenalty);
+
+        // R-11: a blueprint pick comes with reputation, counted by a service a guest's game no longer runs
+        ReputationRewardsPart.RefreshWaiting();
     }
 }
 
@@ -503,8 +506,22 @@ internal static class StateParts
         new MapPart(),
         new BuildingsPart(),
         new ActorsPart(),
-        // The trader (R-11's first part)
+        // R-10: the effects in force, and what they keep
+        new EffectsPart(),
+        new FieldPart(nameof(SettlementState.hookedEffects), 1f),
+        new FieldPart(nameof(SettlementState.dynamicEffects), 1f),
+        new FieldPart(nameof(SettlementState.buildingsEffects), 1f),
+        new CornerstonesPart(),
+        new FieldPart(nameof(SettlementState.seasonalEffects), 1f),
+        new HostilityPart(),
+        new BlightPart(),
+        new ContentPart(),
+        new FieldPart(nameof(SettlementState.stats), 2f),
+        // R-11: the trader, orders, blueprints and newcomers
         new TradePart(),
+        new OrdersPart(),
+        new ReputationRewardsPart(),
+        new NewcomersPart(),
     };
 
     public static StatePart Find(string name) => All.FirstOrDefault(p => p.Name == name);

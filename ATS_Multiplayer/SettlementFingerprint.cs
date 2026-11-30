@@ -160,7 +160,7 @@ internal static class SettlementFingerprint
     private static readonly JsonSerializer Serializer = new JsonSerializer { ReferenceLoopHandling = ReferenceLoopHandling.Ignore };
 
     /// <summary>
-    /// The value's JSON with every number rounded to 3 decimals: the game writes Unity's vectors and rotations back from
+    /// The value's JSON with every number rounded to 3 decimals and every dictionary in the order of its keys: the game writes Unity's vectors and rotations back from
     /// the objects' transforms, whose last float digits differ between two games for the same value (a villager's rotation,
     /// 3.42883482e-08 on one and 3.42883446e-08 on the other). A real difference below a thousandth would go unseen.
     /// </summary>
@@ -181,9 +181,13 @@ internal static class SettlementFingerprint
                     obj.Remove(own);
                 }
 
-                foreach (JProperty property in obj.Properties().ToList())
+                // A dictionary's keys in order: two games add the same key to the same dictionary in different slots
+                List<JProperty> properties = obj.Properties().OrderBy(p => p.Name, StringComparer.Ordinal).ToList();
+                obj.RemoveAll();
+                foreach (JProperty property in properties)
                 {
                     Round(property.Value);
+                    obj.Add(property);
                 }
 
                 break;
@@ -191,6 +195,17 @@ internal static class SettlementFingerprint
                 foreach (JToken item in array)
                 {
                     Round(item);
+                }
+
+                // A dictionary written as the game saves it, a list of keys and values: in the order of its keys
+                if (array.Count > 1 && array.All(i => i is JObject { Count: 2 } pair && pair["Key"] != null && pair.ContainsKey("Value")))
+                {
+                    List<JToken> pairs = array.OrderBy(i => i["Key"].ToString(Formatting.None), StringComparer.Ordinal).ToList();
+                    array.RemoveAll();
+                    foreach (JToken pair in pairs)
+                    {
+                        array.Add(pair);
+                    }
                 }
 
                 break;
