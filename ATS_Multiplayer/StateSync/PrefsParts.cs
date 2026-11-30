@@ -123,3 +123,48 @@ internal sealed class StoragePrefsPart : StatePart
                 new Dictionary<string, int>(meta.mainStoragesLimits ?? new Dictionary<string, int>()));
     }
 }
+
+/// <summary>
+/// V-01: the host's board of votes (its Picks setting and every open vote with each player's choice), sent whole when it
+/// changes; a guest shows it (<see cref="Votes.Shown"/>) and closes a pick's popup whose vote has been decided.
+/// </summary>
+internal sealed class VotesPart : StatePart
+{
+    public override string Name => "votes";
+
+    public override JToken Capture(SettlementState state) => StateJson.ToToken(Votes.Current);
+
+    public override JToken Change(SettlementState state)
+    {
+        JToken now = Capture(state);
+        if (Sent != null && JToken.DeepEquals(Sent, now))
+        {
+            return null;
+        }
+
+        Sent = now;
+        return StateJson.Whole(now);
+    }
+
+    public override void Apply(SettlementState state, JToken change)
+    {
+        if (change is JObject node && node.TryGetValue(StateJson.Set, out JToken whole))
+        {
+            Votes.Shown = whole.ToObject<Votes.VoteBoard>(StateJson.Serializer) ?? new Votes.VoteBoard();
+        }
+    }
+
+    public override object Before(SettlementState state) => Votes.Shown.votes.Select(v => (v.kind, v.key)).ToList();
+
+    public override void After(SettlementState state, object before)
+    {
+        HashSet<string> open = new HashSet<string>(Votes.Shown.votes.Select(v => v.key));
+        foreach ((string kind, string key) in (List<(string, string)>)before)
+        {
+            if (!open.Contains(key))
+            {
+                Votes.HidePopups(kind);
+            }
+        }
+    }
+}

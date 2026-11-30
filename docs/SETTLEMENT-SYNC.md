@@ -122,10 +122,22 @@ A join's snapshot already carries the host's settlement when the host is in one 
 | Shared by | What a guest is refused until then |
 |---|---|
 | (not shared in the milestone) | building upgrades, ports, altars, seals, the black market, shrines, the perk crafter, the poro: "not shared yet" (C-12) |
-| V-02 to V-05 | the picks: cornerstones, blueprints and wildcards, newcomers, orders |
+| V-02, V-03 | a cornerstone removed at the limit, the wildcard blueprint (the host's) |
 | E-02 | abandoning the settlement |
 
 Not guarded: drawing an order slot's options (`OrdersService.GetPicksFor`, V-05), which the order popup does as it opens and writes into the guest's orders (the next check puts it right). The game speed is R-03's.
+
+## Picks and votes (V-01 to V-05)
+
+`Votes.cs`, `Patches/Votes_Patches.cs`, `StateSync/PrefsParts.cs` (`VotesPart`), the session window's votes box.
+
+- **The setting** (the user, 2026-12-01): who chooses the picks is the host's **Picks**, a dropdown in the Mods tab (`Configs.Picks`): *Majority vote (host breaks ties)* (the default), *Only the host*, *Anyone*. The host's choice reaches the guests with the `votes` part (and so changes live).
+- **Where a pick is stopped.** Every way to a pick ends in the game's service: the cornerstone's `Pick` (null: declined), `Reroll`, `Extend`; the blueprints' `RewardPicked`, `Reroll`, `Extend`; the newcomers' `PickGroup`; an order slot's `OrderPicked`. These are stopped on every game in a session: on a guest always, on the host only for a call from a player's hand (a popup's handler, the harness or `test_call` on the stack: the game's own calls, as an emptied cornerstone pick declined, go ahead). A pick is known on every game by its key (the cornerstone's and blueprints' pick id, the newcomers' id, an order slot and its drawn options) and an option by its name (an effect, a building, `group:i`, `pick:i`, `decline`, `reroll`, `extend`).
+- **Only the host**: a guest's pick is refused, "Only the host chooses the cornerstone: the host's setting."; the host's goes ahead. **Anyone**: a guest's pick is asked of the host (`pick`), which applies it if its key is still the pick's (the first stands), refused otherwise; the host's goes ahead.
+- **A vote.** A guest's pick is asked as its vote (`vote`, by the asking player), the host's own pick is its vote (when another player is in the room; alone, the host just picks). The host keeps each open vote's choices by player (a later choice replaces theirs) and, once every player in the room has chosen or the host closes the votes (the votes box's button, the `votes {close}` tool), applies the option most players chose (a tie: the host's choice among the tied, else the earliest), with the game's own service calls: the vote's news ("A vote on the cornerstone is open", "The vote on the cornerstone: Hidden Reward.") reaches every game with the host's news (R-12). A cornerstone at the cornerstones' limit asks the host's game which cornerstone goes, as the popup does. A reroll or a "see more" won opens the next vote on the new options. A player who leaves loses their choices; a player who joins gets the open votes with the `votes` part.
+- **What every game shows.** The `votes` part carries the host's board (its setting, each open vote with each player's choice by name and who has not chosen), sent whole when it changes. The session window draws it in a box under the strip (beside the window when open), with "Close the votes now" for the host. A pick's popup stays open on the game that voted (the vote can be changed there); when a vote is decided, a popup of that kind still open on a game is closed.
+- **Order slots' options** are drawn by the host's game as soon as a slot can be picked (the game draws them as its popup first opens, which on a guest would write its own state): a guest's game never draws them (none until the host's come).
+- **Not voted:** the cornerstones' removal at the limit (the host's game asks it), the wildcard blueprint (the host's), and glade event decisions and trader deals (anyone, the first stands: C-08, C-10).
 
 ## What happened (R-12)
 

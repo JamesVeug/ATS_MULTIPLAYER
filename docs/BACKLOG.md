@@ -17,7 +17,7 @@ The items are in the order to do them. Each is about one session's work and ends
 | Late join | A player can join or rejoin while a settlement runs. |
 | Pause and speed | The host only. A host setting lets guests control them too. |
 | Automatic pauses | The host's autopause options (new season, newcomers, trader, glade opened) pause for everyone. The host's menus, the trader's panel and losing focus do not. Nothing of a guest's pauses anyone. |
-| Votes | Cornerstones, blueprints, newcomers and order picks are voted: majority, the host's vote breaks a tie, closed when everyone has voted or when the host closes it early. |
+| Picks (2026-12-01) | Who chooses the cornerstones, blueprints, newcomers and orders is the host's setting, a dropdown: a majority vote (the host's vote breaks a tie, closed when everyone has voted or when the host closes it early), only the host, or anyone (the first choice stands). (It was: always voted, 2026-11-30.) |
 | Not voted | Glade event decisions and trader deals are ordinary actions: any player does them and the host applies the first. |
 | Seeing each other | The player list, and each player's pointer with their name on the world map and in the settlement. Action notices and chat are not in the milestone. |
 | DLC | The host's DLC covers its guests for the session, if the game can show DLC content to a player who does not own it; if it cannot, the join is refused for a missing DLC. |
@@ -101,11 +101,11 @@ A guest's action is a request to the host, which does it with the game's own cod
 
 ## 5. Votes
 
-- [ ] **V-01 The vote.** The host opens a vote with the options it drew; every game shows the game's own popup with those options and every player's vote on them; a vote can be changed until it closes: when everyone has voted, or when the host closes it. Most votes win, the host's vote breaks a tie, the host applies the result. A player who leaves loses their vote; one who joins gets the open votes. Check: two players disagree, the host's option wins; they agree against the host's first choice, theirs wins.
-- [ ] **V-02 Cornerstones.** The yearly pick with decline and reroll as options of the same vote, and the removal asked for at the limit (`CornerstonesService`, `RewardPickPopup`, `CornerstonesLimitPickPopup`).
-- [ ] **V-03 Blueprints.** The picks from reputation with reroll (`ReputationRewardsService`, `ReputationRewardsPopup`). The wildcard pick stays the host's.
-- [ ] **V-04 Newcomers.** Which group to take (`NewcomersService.PickGroup`).
-- [ ] **V-05 Order picks.** An order slot's options, drawn by the host the first time anyone opens the slot (`OrdersService.GetPicksFor`, `OrderPicked`).
+- [x] **V-01 The vote.** The host opens a vote with the options it drew; every game shows the game's own popup with those options and every player's vote on them; a vote can be changed until it closes: when everyone has voted, or when the host closes it. Most votes win, the host's vote breaks a tie, the host applies the result. A player who leaves loses their vote; one who joins gets the open votes. Check: two players disagree, the host's option wins; they agree against the host's first choice, theirs wins. *Done 2026-12-01 (TEST-RUNS, `docs/SETTLEMENT-SYNC.md`, Picks and votes), with the user's setting of that day: **Picks**, a dropdown of the host's (majority vote with the host breaking ties, only the host, anyone). A vote is the host's, by pick key and player; decided when everyone has chosen or the host closes it; the board on every game (the `votes` part, the session window's box). Seen: a tie won by the host's choice, a changed vote, the host closing early, a leaver's vote dropped, a rejoining guest shown the open vote; only the host and anyone too. Not seen: more than two players; the game's own popup does not show the others' votes (the box does).*
+- [x] **V-02 Cornerstones.** The yearly pick with decline and reroll as options of the same vote, and the removal asked for at the limit (`CornerstonesService`, `RewardPickPopup`, `CornerstonesLimitPickPopup`). *Done 2026-12-01: the pick, decline, reroll and see more voted (or by the setting); at the limit the host's game asks which goes. Seen: two cornerstone votes. Not seen: a reroll or the limit.*
+- [x] **V-03 Blueprints.** The picks from reputation with reroll (`ReputationRewardsService`, `ReputationRewardsPopup`). The wildcard pick stays the host's. *Done 2026-12-01: the pick, reroll and see more; the wildcard stays the host's. Seen: a changed vote, and the host's pick in anyone.*
+- [x] **V-04 Newcomers.** Which group to take (`NewcomersService.PickGroup`). *Done 2026-12-01. Seen: a guest's pick in anyone, and a vote across a leave and a rejoin.*
+- [x] **V-05 Order picks.** An order slot's options, drawn by the host the first time anyone opens the slot (`OrdersService.GetPicksFor`, `OrderPicked`). *Done 2026-12-01: the host draws a slot's options as soon as it can be picked; a guest's game never draws. Seen: a vote closed early, only the host, anyone.*
 
 ## 6. The end, and back
 

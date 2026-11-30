@@ -30,7 +30,7 @@ internal static class ControlTools
             "{\"type\":\"object\",\"properties\":{\"address\":{\"type\":\"string\"}},\"required\":[\"address\"]}",
             args => Start("join", () => Session.Instance.Join(Str(args, "address") ?? throw new ArgumentException("give {address}"))));
         Add(addTool, "leave", "Leave the session (a host closes it). A guest's game goes back to its own profile.", false, null, _ => Start("leave", () => Session.Instance.Leave()));
-        Add(addTool, "configure", "Set this copy's player name, the port it hosts on, its player ID (two copies on one machine need different ports to host and different IDs), or the address the Multiplayer screen's Join field starts with ({joinAddress}).", false,
+        Add(addTool, "configure", "Set this copy's player name, the port it hosts on, its player ID (two copies on one machine need different ports to host and different IDs), or the address the Multiplayer screen's Join field starts with ({joinAddress}); {picks}: the host's Picks setting (vote, host or anyone, as its dropdown's choices).", false,
             "{\"type\":\"object\",\"properties\":{\"name\":{\"type\":\"string\"},\"port\":{\"type\":\"integer\"},\"playerId\":{\"type\":\"string\"},\"joinAddress\":{\"type\":\"string\"}}}",
             Configure);
         Add(addTool, "window", "Open or close the session window ({open: true|false}), as its key does.", false,
@@ -110,6 +110,23 @@ internal static class ControlTools
         Add(addTool, "test_spawn_building", "TEST AID (C-08), on the host in a settlement: a finished building of {model} on the field {x, y} made as the game makes one outside the build menu (a glade's event, a building an effect spawns: BuildingCreator.CreateCompletedBuilding); without {model}, the glade events' models.", false,
             "{\"type\":\"object\",\"properties\":{\"model\":{\"type\":\"string\"},\"x\":{\"type\":\"integer\"},\"y\":{\"type\":\"integer\"}}}",
             TestSpawnBuilding);
+        Add(addTool, "votes", "V-01: the picks in a session: the host's Picks setting (vote, host only, anyone) as this game holds it, the open votes with each player's choice and who has not chosen, what was cast, asked, refused and applied; on the host {close: true} closes every open vote now, as the votes panel's button does.", false,
+            "{\"type\":\"object\",\"properties\":{\"close\":{\"type\":\"boolean\"}}}",
+            args =>
+            {
+                Dictionary<string, object> report = Votes.Report();
+                if (Parse(args).Value<bool?>("close") == true)
+                {
+                    if (!(Session.Instance?.IsHost ?? false))
+                    {
+                        throw new InvalidOperationException("only the host closes the votes");
+                    }
+
+                    report["closed"] = Votes.CloseAll();
+                }
+
+                return Json(report);
+            });
         Add(addTool, "test_state_damage", "TEST AID (R-13), on a guest in the host's settlement: changes one part of this game's state by hand, as a fault would ({part}: gameObjectives, goods, hostility, effects or buildings); the checks find it within seconds and put it right with the host's part, written in place (state_sync: repairs).", false,
             "{\"type\":\"object\",\"properties\":{\"part\":{\"type\":\"string\"}},\"required\":[\"part\"]}",
             args => Json(new Dictionary<string, object> { ["done"] = Session.Instance.State.TestDamage(Parse(args).Value<string>("part")) }));
@@ -281,6 +298,12 @@ internal static class ControlTools
             }
 
             Configs.PlayerId = id;
+        }
+
+        if (json.Value<string>("picks") is { } picks)
+        {
+            // V-01: the host's Picks setting by one of its dropdown's choices, or vote / host / anyone
+            Configs.SetPicks(picks);
         }
 
         if (json.Value<string>("joinAddress") is { } address)

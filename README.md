@@ -2,7 +2,7 @@
 
 A BepInEx 5 mod, early work in progress. The aim: one settlement that every player acts on, with the world map shown to every player and controlled by the host.
 
-**What works now (0.1.0):** the players of a session all see the host's world map, and follow the host into its settlement and out again (seen with two players, as two copies of the game on one computer). Once in, a guest sees the settlement as it was when they arrived, standing still: nothing the host does there reaches the others yet.
+**What works now (0.1.0):** the players of a session all see the host's world map, follow the host into its settlement and out again, and play that settlement together: everything the host's settlement does shows on every player's screen as it happens, and a guest builds, staffs, sets production, trades, starts glade events and the rest as the host would, the host's game doing it for them. The cornerstones, blueprints, newcomers and orders are chosen as the host sets (below). Seen with two players, as two copies of the game on one computer; buildings that came later in the game (ports, altars, the black market and such) are the host's to use for now.
 
 ## Trying it
 
@@ -13,6 +13,13 @@ Everyone needs the same version of the game, of this mod and of every other mod:
 3. **A guest** presses Multiplayer, types a name and the host's address, and presses **Join**. After a loading screen the guest is on the host's world map, with the host's progress. If the join fails, the screen says why.
 
 A guest can look at everything (fields, the embark screen, the Smoldering City) but only the host embarks or ends the cycle. When the host goes into a settlement, the guests' games load it too, and the host's game waits for them before its time starts (the host can start without waiting from the Multiplayer window, F8). A guest's own game is not touched: nothing is saved while in a session, and leaving (or the host closing the session) brings the guest back to their own profile as they left it.
+
+## Settings
+
+In the game's options, the Mods tab, under Multiplayer:
+
+- **Picks** (the host's): who chooses the cornerstones, blueprints, newcomers and orders. **Majority vote (host breaks ties)**: every player chooses in the pick's window and can change their mind until everyone has chosen or the host closes the vote (a box at the top right shows every player's choice); the choice of most players wins, and on a tie the host's. **Only the host**: the others see the picks but cannot choose. **Anyone**: the first player to choose decides.
+- **Guests May Pause** (the host's): the other players may pause and change the speed too.
 
 ## For developers
 

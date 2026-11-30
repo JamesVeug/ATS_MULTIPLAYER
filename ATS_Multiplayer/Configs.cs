@@ -14,6 +14,12 @@ internal static class Configs
     private static ConfigEntry<Key> s_WindowKey;
     private static ConfigEntry<bool> s_TraceLogging;
     private static ConfigEntry<bool> s_GuestsControlSpeed;
+    private static ConfigEntry<string> s_Picks;
+
+    /// <summary>The Picks setting's choices, as the Mods tab's dropdown shows them (the user, 2026-12-01).</summary>
+    public const string PicksVote = "Majority vote (host breaks ties)";
+    public const string PicksHost = "Only the host";
+    public const string PicksAnyone = "Anyone";
 
     public static string PlayerName
     {
@@ -42,6 +48,24 @@ internal static class Configs
 
     public static Key WindowKey => s_WindowKey.Value;
 
+    /// <summary>V-01, the host's: who chooses the cornerstones, blueprints, newcomers and orders in a session.</summary>
+    /// <summary>The Picks setting by its choice's words, or by vote, host or anyone.</summary>
+    public static void SetPicks(string value)
+    {
+        string lower = value.Trim().ToLowerInvariant();
+        s_Picks.Value = lower.StartsWith("vote") || lower.StartsWith("majority") ? PicksVote
+            : lower.StartsWith("host") || lower.StartsWith("only") ? PicksHost
+            : lower.StartsWith("any") ? PicksAnyone
+            : throw new ArgumentException("picks: vote, host or anyone");
+    }
+
+    public static PickMode Picks => s_Picks.Value switch
+    {
+        PicksHost => PickMode.HostOnly,
+        PicksAnyone => PickMode.Anyone,
+        _ => PickMode.Vote,
+    };
+
     public static bool TraceLogging => s_TraceLogging.Value;
 
     /// <summary>R-03, the host's: guests may pause the settlement and change its speed (their keys and buttons ask the host).</summary>
@@ -58,6 +82,9 @@ internal static class Configs
         s_Port = config.Bind("Direct", "Port", 7777, new ConfigDescription("The port a session hosted here listens on (UDP).", new AcceptableValueRange<int>(1024, 65535)));
         s_JoinAddress = config.Bind("Direct", "Join Address", "127.0.0.1:7777", "The host's address the session window joins: its address on the network, with the port.");
         s_GuestsControlSpeed = config.Bind("Multiplayer", "Guests May Pause", false, "When you host: the other players may pause the settlement and change its speed too.");
+        s_Picks = config.Bind("Multiplayer", "Picks", PicksVote, new ConfigDescription(
+            "When you host: who chooses the cornerstones, blueprints, newcomers and orders. A majority vote of every player (your vote breaks a tie), you alone, or anyone (the first to choose).",
+            new AcceptableValueList<string>(PicksVote, PicksHost, PicksAnyone)));
         s_WindowKey = config.Bind("Multiplayer", "Window Key", Key.F8, "Opens and closes the session window (None: only the strip at the top right does).");
         s_TraceLogging = config.Bind("Debug", "Trace Logging", false, "Log every packet and every refused save.");
 

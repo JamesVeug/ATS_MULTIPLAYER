@@ -2,6 +2,30 @@
 
 What has been seen working in the running game, newest first. Two copies on one machine through the ATS_MCP harness unless a run says otherwise (`CLAUDE.md`, Testing a change).
 
+## 2026-12-01: picks and votes (V-01 to V-05)
+
+Game 1.11.5R, mod 0.1.0, Direct transport, port 7790. Host instance 2 on `MCP Test Tutorial` continuing its settlement (Royal Woodlands, Forest Map 04), guest instance 3 on `MCP Test 2`, joined in the settlement. Two runs (the second a new build: the order draw's errors, the votes box's place). Waiting in the settlement: the year's cornerstone (3 options), a blueprint (3), three order slots; newcomers brought by the harness's `test_force`. Picks through the harness's tools (`pick_cornerstone`, `pick_blueprint`, `pick_newcomers`, `order_pick`, which press the game's popups), the setting through `configure {picks}`.
+
+Seen:
+
+- **A vote, disagreeing (V-01, V-02).** Setting: majority vote. The guest chose Farsight, the host Hidden Reward: a tie, the host's choice won, applied on both (the cornerstone active on both, the pick gone). Both games' news: "A vote on the cornerstone is open: choose in its window." and "The vote on the cornerstone: Hidden Reward." Again in the second run (the guest From the Ashes, the host Farsight: Farsight).
+- **The votes box.** On the guest, after its choice: "Vote on the cornerstone (1 of 2): Guest: Farsight; Host: not yet / Choose in the pick's window to vote or change your vote.", the game's cornerstone popup still open to change it. In the second run under the strip, the notice under it (screenshot).
+- **A changed vote, then agreeing (V-03).** The guest chose the Herbalists' Camp, then the Fishing Hut (the box showed the change), the host the Fishing Hut: 2 of 2, the Fishing Hut unlocked on both and the next blueprint pick drawn (Cookhouse, Carpenter, Lumbermill) on both.
+- **The host closing early (V-05).** The guest chose the second option of order slot 0 (Big Delivery); the host closed the votes (`votes {close}`): that option applied on both.
+- **Only the host.** The guest's order pick refused, "Only the host chooses the order: the host's setting."; the host's own pick of slot 1 applied at once, on both. The guest's game took the host's setting within a second of the change.
+- **Anyone.** The guest's pick of order slot 2 and of a newcomers group (a Lizard and two Beavers) applied by the host, on both; the host's own blueprint pick (the Lumbermill) applied at once.
+- **Leaving and joining (V-01, V-04).** Majority vote again: the guest chose a newcomers group and left the session: the host's box showed the vote with no choice (0 of 1). The guest joined again and was shown the open vote (0 of 2); both chose the same group: applied.
+- **Order options (V-05).** The host's game drew each order slot's options as soon as it could be picked; the guest's never drew any. All 30 parts equal after every step, no repair; no warning or error from this mod in either log in the second run.
+
+Found and fixed on the way:
+
+- **Order options drawn while the settlement loads.** The host's first draws ran before its services were up, and the game threw (5 errors in the host's log). Now only once the settlement is loaded and shown.
+- **The votes box over the notice.** It covered the session's notice under the strip; now the notice goes under it.
+
+Not checked:
+
+- A reroll or "see more" voted, the cornerstones' limit (the host's removal popup), more than two players, a real mouse, the Mods tab's dropdown pressed by hand (the setting was changed through the tool).
+
 ## 2026-12-01: glade events, orders, the hearth, trade, needs from a guest (C-08 to C-12)
 
 Game 1.11.5R, mod 0.1.0, Direct transport, port 7790. Host instance 2 on `MCP Test Tutorial` continuing its settlement (Royal Woodlands, Forest Map 04; a Crude Workstation and a Trading Post placed from the guest and built), guest instance 3 on `MCP Test 2`, joined in the settlement. Three runs (fixes between them). The guest's actions through the harness's tools where they reach the game's handlers (`hearth_fuel`, `hearth_sacrifice`, `order_track`, `order_deliver`, `trader_call`, `trader_trade`, `trader_buy_perk`), otherwise `test_call`. Glade events: none in reach, so the host made one with the new test aid `test_spawn_building` (as the game makes one in a glade or by an effect: `BuildingCreator.CreateCompletedBuilding`), an Ancient Shrine beside the settlement.

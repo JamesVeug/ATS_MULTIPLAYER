@@ -132,16 +132,10 @@ internal static partial class GuestActions
         R("Eremite.Buildings.Poro", "Fulfill", "feed the poro", "C-12"),
         R("Eremite.Buildings.Poro", "GoodChanged", "change the poro's goods", "C-12"),
         R("Eremite.Buildings.Poro", "GatherProducts", "gather from the poro", "C-12"),
-        R("Eremite.Services.CornerstonesService", "Pick", "pick a cornerstone", "V-02"),
-        R("Eremite.Services.CornerstonesService", "Reroll", "reroll the cornerstones", "V-02"),
-        R("Eremite.Services.CornerstonesService", "Extend", "see more cornerstones", "V-02"),
+        // V-02: at the cornerstones' limit the host's game asks which goes, as a voted or chosen cornerstone is applied (Votes)
         R("Eremite.View.Popups.CornerstonesLimitPick.CornerstonesLimitPickPopup", "Confirm", "remove a cornerstone", "V-02"),
-        R("Eremite.Services.ReputationRewardsService", "RewardPicked", "pick a blueprint", "V-03"),
-        R("Eremite.Services.ReputationRewardsService", "Reroll", "reroll the blueprints", "V-03"),
-        R("Eremite.Services.ReputationRewardsService", "Extend", "see more blueprints", "V-03"),
+        // V-03: the wildcard pick stays the host's (the backlog's V-03)
         R("Eremite.View.HUD.WildcardPopup", "Confirm", "pick a wildcard blueprint", "V-03"),
-        R("Eremite.Services.NewcomersService", "PickGroup", "take newcomers", "V-04"),
-        R("Eremite.Services.OrdersService", "OrderPicked", "pick an order", "V-05"),
         R("Eremite.Services.ReputationService", "Abandon", "abandon the settlement", "E-02"),
         // Opening a glade event's panel, an order's slot or a black market offer marks it seen in the state: the host's to mark
         new() { TypeName = "Eremite.Buildings.UI.Relics.RelicPanel", Method = "SetAsSeen", Words = "mark a glade event seen", Silent = true },
@@ -248,6 +242,7 @@ internal static partial class GuestActions
         RegisterHearthHandlers();
         RegisterTradeHandlers();
         RegisterNeedsHandlers();
+        Votes.RegisterHostHandlers();
     }
 
     private static bool Prefix(MethodBase __originalMethod, object __instance, object[] __args) => Let(__originalMethod, __instance, __args);

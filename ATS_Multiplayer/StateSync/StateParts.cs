@@ -1035,6 +1035,8 @@ internal static class StateParts
         new StoragePrefsPart(),
         // C-11: the settlement's conditions (its cycle abilities' charges)
         new FieldPart(nameof(SettlementState.conditions), 2f),
+        // V-01: the host's Picks setting and its open votes
+        new VotesPart(),
     };
 
     public static StatePart Find(string name) => All.FirstOrDefault(p => p.Name == name);

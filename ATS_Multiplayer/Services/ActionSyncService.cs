@@ -38,6 +38,11 @@ internal class ActionSyncService : ANetworkService
 
     public static void Handle(string kind, Func<JObject, string> handler) => s_Handlers[kind] = handler;
 
+    /// <summary>A handler that needs to know who asked (V-01: a player's vote).</summary>
+    public static void Handle(string kind, Func<JObject, IPlayer, string> handler) => s_HandlersFrom[kind] = handler;
+
+    private static readonly Dictionary<string, Func<JObject, IPlayer, string>> s_HandlersFrom = new();
+
     /// <summary>A guest: the host's answer to request id, done or not and why (also raised when no answer came in time).</summary>
     public static event Action<int, bool, string> Answered;
 
@@ -151,6 +156,7 @@ internal class ActionSyncService : ANetworkService
     {
         GuestGhosts.Update();
         GuestPanels.Update();
+        Votes.Update();
         if (m_Pending.Count == 0)
         {
             return;
@@ -181,7 +187,7 @@ internal class ActionSyncService : ANetworkService
         {
             reason = "the host is no longer in that settlement";
         }
-        else if (!s_Handlers.TryGetValue(request.Kind, out Func<JObject, string> handler))
+        else if (!s_Handlers.TryGetValue(request.Kind, out Func<JObject, string> handler) && !s_HandlersFrom.ContainsKey(request.Kind))
         {
             reason = "this game's host does not know that action";
         }
@@ -189,7 +195,7 @@ internal class ActionSyncService : ANetworkService
         {
             try
             {
-                reason = handler(JObject.Parse(request.Args));
+                reason = handler != null ? handler(JObject.Parse(request.Args)) : s_HandlersFrom[request.Kind](JObject.Parse(request.Args), asker);
             }
             catch (Exception e)
             {
@@ -228,7 +234,7 @@ internal class ActionSyncService : ANetworkService
         ["hostDid"] = m_HostDone,
         ["hostRefused"] = m_HostRefused,
         ["last"] = m_LastAnswer,
-        ["handlers"] = s_Handlers.Keys.OrderBy(k => k).ToList(),
+        ["handlers"] = s_Handlers.Keys.Concat(s_HandlersFrom.Keys).OrderBy(k => k).ToList(),
     };
 }
 

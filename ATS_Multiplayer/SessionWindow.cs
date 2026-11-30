@@ -51,6 +51,9 @@ internal class SessionWindow : MonoBehaviour
     private Button m_HostButton;
     private Button m_JoinButton;
     private Button m_StartButton;
+    private GameObject m_Votes;
+    private TMP_Text m_VotesLabel;
+    private Button m_CloseVotes;
     private bool m_Open;
     private float m_NextRefresh;
     private float m_NextBuildTry;
@@ -168,6 +171,15 @@ internal class SessionWindow : MonoBehaviour
         m_Toast.GetComponent<Image>().raycastTarget = false;
         m_ToastLabel = Label("Label", m_Toast.transform, "", 16f, 10f, 0f, 600f, 34f);
         m_ToastLabel.overflowMode = TextOverflowModes.Ellipsis;
+
+        // V-01: the open votes, beside the window (every player's choice; the host closes them early)
+        m_Votes = Box("Votes", m_Root.transform, 12f + Width + 16f, 114f, 600f, 120f, Dark);
+        TopRight(m_Votes);
+        m_VotesLabel = Label("Lines", m_Votes.transform, "", 16f, Pad, 6f, 600f - 2f * Pad, 70f);
+        m_VotesLabel.enableWordWrapping = true;
+        m_VotesLabel.alignment = TextAlignmentOptions.TopLeft;
+        m_CloseVotes = MakeButton("Close", m_Votes.transform, "Close the votes now", Pad, 80f, 600f - 2f * Pad, 32f, () => Votes.CloseAll());
+        m_Votes.SetActive(false);
 
         // The window
         m_Panel = Box("Window", m_Root.transform, 12f, 154f, Width, 400f, Dark);
@@ -354,6 +366,29 @@ internal class SessionWindow : MonoBehaviour
             : StripLine(session) is { } line ? "Multiplayer: " + line
             : "Multiplayer: " + string.Join(", ", players.Select(p => p.Name + (p.IsHost ? " (host)" : "")));
 
+        // V-01: the open votes in a settlement, on every game: under the strip (the notice under them), or beside the open window
+        List<string> votes = inRoom && phase == GameState.Phase.Game ? Votes.Lines() : new List<string>();
+        m_Votes.SetActive(votes.Count > 0);
+        float votesBottom = 154f;
+        if (votes.Count > 0)
+        {
+            string how = session.IsHost ? "Choose in the pick's window; close the votes to decide now." : "Choose in the pick's window to vote or change your vote.";
+            m_VotesLabel.text = string.Join(Environment.NewLine, votes) + Environment.NewLine + how;
+            float height = Mathf.Max(70f, m_VotesLabel.preferredHeight + 8f);
+            float boxHeight = height + 16f + (session.IsHost ? 40f : 0f);
+            ((RectTransform)m_VotesLabel.transform).sizeDelta = new Vector2(600f - 2f * Pad, height);
+            m_CloseVotes.gameObject.SetActive(session.IsHost);
+            ((RectTransform)m_CloseVotes.transform).anchoredPosition = new Vector2(Pad, -(height + 10f));
+            RectTransform box = (RectTransform)m_Votes.transform;
+            box.sizeDelta = new Vector2(600f, boxHeight);
+            box.anchoredPosition = m_Open ? new Vector2(-(12f + Width + 16f), -154f) : new Vector2(-12f, -154f);
+            if (!m_Open)
+            {
+                votesBottom = 154f + boxHeight + 8f;
+            }
+        }
+
+        ((RectTransform)m_Toast.transform).anchoredPosition = new Vector2(-12f, -votesBottom);
         bool fresh = session.Notice.Length > 0 && Time.realtimeSinceStartup - session.NoticeAt < NoticeSeconds;
         m_Toast.SetActive(!m_Open && fresh && m_Strip.activeSelf);
         m_ToastLabel.text = session.Notice;
