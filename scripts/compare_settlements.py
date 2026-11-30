@@ -1,6 +1,6 @@
 """R-01: compares two games' settlement fingerprints (the mod's `settlement {detail: true}` tool, as JSON files).
 
-    python compare_settlements.py host.json guest.json
+    python compare_settlements.py host.json guest.json [label-a label-b]
 
 Prints the parts that differ (the camera is each player's own and only listed), the buildings and actors that differ by
 id, and exits 0 when the settlements match, 1 when they differ, 2 when either game is in no settlement.
@@ -9,6 +9,7 @@ import json
 import sys
 
 OWN = {"camera"}
+A, B = "host", "guest"
 
 
 def load(path):
@@ -25,23 +26,26 @@ def by_id(a, b, name):
     changed = sorted(k for k in set(a) & set(b) if a[k] != b[k])
     lines = []
     if only_a:
-        lines.append(f"  {name} only on the host: {', '.join(only_a[:20])}{' …' if len(only_a) > 20 else ''}")
+        lines.append(f"  {name} only on the {A}: {', '.join(only_a[:20])}{' …' if len(only_a) > 20 else ''}")
     if only_b:
-        lines.append(f"  {name} only on the guest: {', '.join(only_b[:20])}{' …' if len(only_b) > 20 else ''}")
+        lines.append(f"  {name} only on the {B}: {', '.join(only_b[:20])}{' …' if len(only_b) > 20 else ''}")
     if changed:
         lines.append(f"  {name} that differ: {', '.join(changed[:20])}{' …' if len(changed) > 20 else ''}")
     return lines
 
 
 def main():
+    global A, B
+    if len(sys.argv) >= 5:
+        A, B = sys.argv[3], sys.argv[4]
     host, guest = load(sys.argv[1]), load(sys.argv[2])
     if host is None or guest is None:
-        print("host: " + ("in no settlement" if host is None else host["settlement"]))
-        print("guest: " + ("in no settlement" if guest is None else guest["settlement"]))
+        print(f"{A}: " + ("in no settlement" if host is None else host["settlement"]))
+        print(f"{B}: " + ("in no settlement" if guest is None else guest["settlement"]))
         return 2
 
-    print(f"host:  {host['settlement']}  hash {host['hash']}  time {host['time']}  lastId {host['lastId']}  paused {host['paused']}")
-    print(f"guest: {guest['settlement']}  hash {guest['hash']}  time {guest['time']}  lastId {guest['lastId']}  paused {guest['paused']}")
+    print(f"{A}:  {host['settlement']}  hash {host['hash']}  time {host['time']}  lastId {host['lastId']}  paused {host['paused']}")
+    print(f"{B}: {guest['settlement']}  hash {guest['hash']}  time {guest['time']}  lastId {guest['lastId']}  paused {guest['paused']}")
     if host["settlement"] != guest["settlement"]:
         print("Different settlements.")
         return 1

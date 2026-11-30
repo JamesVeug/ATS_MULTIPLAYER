@@ -2,6 +2,23 @@
 
 What has been seen working in the running game, newest first. Two copies on one machine through the ATS_MCP harness unless a run says otherwise (`CLAUDE.md`, Testing a change).
 
+## 2026-11-30: a guest's game decides nothing (R-02)
+
+Game 1.11.5R, mod 0.1.0, Direct transport, port 7790. Host instance 2 on `MCP Test Tutorial` with its saved settlement (Royal Woodlands, Forest Map 02), guest instance 3 on `MCP Test 2`. The host started at its main menu (`MP_HOST_MENU=true`), hosted, the guest joined, the host pressed Continue with the hold kept: the guest followed, and the two settlements were equal (`mp_compare`). Fingerprints of both taken there (`mp_snapshot`).
+
+Seen:
+
+- **The gates.** On the guest 81 update subscriptions of 29 kinds held back (`guest_gates {detail}`, the list in `SETTLEMENT-SYNC.md`): every villager's brain and update, the buildings' update, the game clock, the effects and events controllers, and every simulation service; input, sound, texts, the time scale and the views running.
+- **Five minutes of the host.** The hold released, the host's speed set to 3x (`time_set`); its game time went from 5.2 to 350 in five minutes (the copy in the background ran at a low frame rate, so the 3x setting gave about 1.15x of real time), through the season's change from Drizzle to Clearance. Its settlement changed (`buildings`, villagers, goods...). **The guest's fingerprints were those of its load at 1, 3 and 5 minutes: all 30 parts equal**, its game time 5.2 and its clock running (not paused). On screen: the villagers standing at the hearth, rain falling, the HUD up.
+- **No error** in the guest's log but the game's own `OperationCanceledException` of the menu at start (seen before).
+- **The control.** `guest_gates {enabled: false}` for 20 s: 8 parts of the guest's settlement changed (buildings, actors, stats, engine, objectives, trade, newcomers, trends), its time 18.7; gates on again.
+
+Not checked:
+
+- A large late settlement (more kinds of building, events, rainpunk, trade routes): the gates are by type and namespace, so its other updaters should be caught the same way, but they have not run.
+- The guest pressing anything in the settlement (C-01).
+- Real 3x play: the background copy's frame rate held the game below the setting.
+
 ## 2026-11-30: into the host's settlement (W-04, L-01, R-01)
 
 Game 1.11.5R, mod 0.1.0, Direct transport, port 7790. Host instance 2 on `MCP Test Tutorial`, guest instance 3 on `MCP Test 2`, joined with `join` (the buttons were seen in the runs before).

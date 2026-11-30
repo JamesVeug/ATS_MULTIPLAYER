@@ -2,7 +2,7 @@
 
 A BepInEx 5 mod, early work in progress. The aim: one settlement that every player acts on, with the world map shown to every player and controlled by the host.
 
-**What works now (0.1.0):** the players of a session all see the host's world map, and follow the host into its settlement and out again (seen with two players, as two copies of the game on one computer). Once in, each game still plays the settlement on its own: nothing the host does there reaches the others yet.
+**What works now (0.1.0):** the players of a session all see the host's world map, and follow the host into its settlement and out again (seen with two players, as two copies of the game on one computer). Once in, a guest sees the settlement as it was when they arrived, standing still: nothing the host does there reaches the others yet.
 
 ## Trying it
 

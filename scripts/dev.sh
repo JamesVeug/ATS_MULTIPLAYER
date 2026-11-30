@@ -16,6 +16,8 @@
 #   mp_shot host|guest                        a screenshot's path
 #   mp_harness host|guest <tool> ['<json>']   any ATS_MCP tool on that copy
 #   mp_compare                                R-01: the host's and the guest's settlements, part by part (exit 0 when equal)
+#   mp_snapshot host|guest <file>             that copy's settlement fingerprints into a file, to compare later
+#   mp_compare_files <file> <file>            two such files compared (R-02: a guest against its own load)
 #   mp_quit                                   quit both cleanly (each player's profile stays the one the game opens next)
 
 ATS_MCP_ROOT="${ATS_MCP_ROOT:-/c/GitProjects/ATS_MCP}"
@@ -48,6 +50,10 @@ print('$1:', d['phase'], '| profile', d['profile'], '| room', d['room'], '| host
       '| settlement', s.get('settlement'), 'host', s.get('hostPhase'), 'held' if s.get('held') else '', 'clock held' if s.get('clockHeldHere') else '',
       '| last', d['lastOperation'], d['lastResult'], '| notice:', d['notice'])" 2>/dev/null || echo "$1: no answer"
 }
+
+mp_snapshot() { _mp_call "$1" settlement '{"detail": true}' > "$2"; }
+
+mp_compare_files() { python "$MP_ROOT/scripts/compare_settlements.py" "$1" "$2" "${3:-before}" "${4:-after}"; }
 
 mp_compare() {
   local dir; dir="$(mktemp -d)"

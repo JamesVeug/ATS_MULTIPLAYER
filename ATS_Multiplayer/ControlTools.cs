@@ -75,6 +75,18 @@ internal static class ControlTools
 
                 return Json(settlement.Report());
             });
+        Add(addTool, "guest_gates", "R-02: what keeps a guest's game from stepping the host's settlement: whether its simulation is off now, how many update subscriptions are held back and of which types ({detail: true} lists them, and the subscriptions that run), the ids its previews took, the season changes skipped. TEST AID {enabled: false} lets the guest's game simulate again (true: gated again).", false,
+            "{\"type\":\"object\",\"properties\":{\"detail\":{\"type\":\"boolean\"},\"enabled\":{\"type\":\"boolean\"}}}",
+            args =>
+            {
+                JObject json = Parse(args);
+                if (json.Value<bool?>("enabled") is { } enabled)
+                {
+                    GuestSimulation.Enabled = enabled;
+                }
+
+                return Json(GuestSimulation.Report(json.Value<bool?>("detail") ?? false));
+            });
         Add(addTool, "test_dlc", "TEST AID: both copies run on one Steam account, so they own the same DLCs. {owned: 'None' | 'Frogs' | 'Bats' | 'All'} makes this game's store answer as if it owned those ('real': what it owns), as the store's answer at start would; {cover: false} turns the host's DLC cover off on a guest (true: on again). Set it at the menu, on the player's own profile, and put it back before going home: the game's own profile load takes fewer DLCs than its profile had for a downgrade.", false,
             "{\"type\":\"object\",\"properties\":{\"owned\":{\"type\":\"string\"},\"cover\":{\"type\":\"boolean\"}}}",
             args =>
@@ -298,6 +310,7 @@ internal static class ControlTools
                 ["downgradePopupWaiting"] = GameState.Meta?.DLCsService?.DowngradeTask.Value != null,
             },
             ["settlement"] = session.Settlement.Report(),
+            ["guestSimulation"] = GuestSimulation.Report(false),
             ["world"] = WorldSyncService.Fingerprint(),
             ["menu"] = new Dictionary<string, object>
             {
