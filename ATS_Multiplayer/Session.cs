@@ -45,6 +45,7 @@ internal class Session : MonoBehaviour
     public NewsSyncService News { get; private set; }
     public ActionSyncService Actions { get; private set; }
     public PointerSyncService Pointers { get; private set; }
+    public RosterService Roster { get; private set; }
     public RealtimeConnectionController Connection => m_Connection;
 
     public bool InRoom => m_Layer != null && m_Layer.HasJoinedRoom;
@@ -66,6 +67,7 @@ internal class Session : MonoBehaviour
         News = manager.GetComponent<NewsSyncService>();
         Actions = manager.GetComponent<ActionSyncService>();
         Pointers = manager.GetComponent<PointerSyncService>();
+        Roster = manager.GetComponent<RosterService>();
         m_Connection.RoomEndedByHost += _ =>
         {
             Tell("The host ended the session.");
@@ -166,7 +168,7 @@ internal class Session : MonoBehaviour
             return "this game is still leaving the last session";
         }
 
-        if (hosting && Configs.Port == 0)
+        if (hosting && !Configs.UseSteam && Configs.Port == 0)
         {
             return "the setting Port When Hosting is not a number from 1024 to 65535";
         }
@@ -195,9 +197,10 @@ internal class Session : MonoBehaviour
         try
         {
             ApplyConfig();
-            Result result = await m_Connection.CreateRoom(null, allowRetrying: false);
+            // N-02: on Steam the room has the host's name for it (or a random one); on the address it is the address
+            Result result = await m_Connection.CreateRoom(Configs.UseSteam && Configs.RoomName.Length > 0 ? Configs.RoomName : null, allowRetrying: false);
             Tell(result.Successful
-                ? $"Hosting a session at {RoomName}. Others join with that address."
+                ? Configs.UseSteam ? $"Hosting room {RoomName} on Steam. Others join with that name." : $"Hosting a session at {RoomName}. Others join with that address."
                 : $"Could not host: {result.Message}");
             return result;
         }
@@ -223,7 +226,7 @@ internal class Session : MonoBehaviour
 
         if (string.IsNullOrWhiteSpace(address))
         {
-            return Result.Failure(-1, "give the host's address, like 192.168.1.20:7777");
+            return Result.Failure(-1, Configs.UseSteam ? "give the name of the host's room" : "give the host's address, like 192.168.1.20:7777");
         }
 
         Busy = true;
@@ -299,6 +302,24 @@ internal class Session : MonoBehaviour
         }
 
         return result;
+    }
+
+    /// <summary>
+    /// U-05: the host removed this guest. Out of the room as a leave (not a drop: no recovery), then home to the player's own
+    /// profile (<see cref="Update"/>), where the Multiplayer screen says why.
+    /// </summary>
+    public void Removed() => LeaveRemoved().Forget();
+
+    private async UniTaskVoid LeaveRemoved()
+    {
+        Tell("The host removed you from the session.");
+        m_ShowWhyAtHome = true;
+        PlayersMenu.CloseIfOpen();
+        Result result = await m_Connection.LeaveRoom();
+        if (!result.Successful)
+        {
+            Plugin.Log.LogError($"[Session] Could not leave the session after being removed: {result.Message}");
+        }
     }
 
     private void Update()

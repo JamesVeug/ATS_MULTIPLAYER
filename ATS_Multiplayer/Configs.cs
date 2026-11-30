@@ -17,6 +17,20 @@ internal static class Configs
     private static ConfigEntry<bool> s_TraceLogging;
     private static ConfigEntry<bool> s_GuestsControlSpeed;
     private static ConfigEntry<string> s_Picks;
+    private static ConfigEntry<string> s_Connection;
+    private static ConfigEntry<string> s_RoomName;
+    private static ConfigEntry<string> s_JoinRoom;
+    private static ConfigEntry<string> s_RoomPassword;
+
+    /// <summary>N-01, N-04: the Connection setting's choices.</summary>
+    public const string ConnectionSteam = "Steam";
+    public const string ConnectionAddress = "Address";
+
+    /// <summary>
+    /// The connection this game started with (read once, as the transport is made at the plugin's start; a change takes
+    /// effect at the next start of the game).
+    /// </summary>
+    public static bool UseSteam { get; private set; }
 
     /// <summary>The Picks setting's choices, as the Mods tab's dropdown shows them (the user, 2026-12-01).</summary>
     public const string PicksVote = "Majority vote (host breaks ties)";
@@ -71,6 +85,34 @@ internal static class Configs
 
     public static bool TraceLogging => s_TraceLogging.Value;
 
+    /// <summary>N-02: the name of the room this game hosts on Steam (empty: a random one).</summary>
+    public static string RoomName
+    {
+        get => (s_RoomName.Value ?? "").Trim();
+        set => s_RoomName.Value = value ?? "";
+    }
+
+    /// <summary>N-02: the name of the host's room this game joins on Steam (the Multiplayer screen's Join field there).</summary>
+    public static string JoinRoom
+    {
+        get => (s_JoinRoom.Value ?? "").Trim();
+        set => s_JoinRoom.Value = value ?? "";
+    }
+
+    /// <summary>N-02: the session's password: the one the host asks for, the one a guest gives (empty: none).</summary>
+    public static string RoomPassword
+    {
+        get => s_RoomPassword.Value ?? "";
+        set => s_RoomPassword.Value = value ?? "";
+    }
+
+    /// <summary>The Connection setting as it is now (it takes effect at the next start: <see cref="UseSteam"/> is this start's).</summary>
+    public static string Connection
+    {
+        get => s_Connection.Value;
+        set => s_Connection.Value = value;
+    }
+
     /// <summary>R-03, the host's: guests may pause the settlement and change its speed (their keys and buttons ask the host).</summary>
     public static bool GuestsControlSpeed
     {
@@ -84,13 +126,20 @@ internal static class Configs
         // tooltip; a value range shows as a slider and a list as a dropdown. So: keys a player reads as labels, in the order
         // a player needs them (joining, then hosting, then the host's rules), and no range on the port.
         s_PlayerName = config.Bind("Multiplayer", "Your Name", "Player", "Your name in a session: the others see it beside your pointer and in the player list.");
+        s_Connection = config.Bind("Multiplayer", "Connection", ConnectionAddress, new ConfigDescription(
+            "How the players reach each other. Steam: through Steam, by the room's name. Address: by the host's address on the network (a local network, or a port open on the host's router). A change takes effect when the game starts again.",
+            new AcceptableValueList<string>(ConnectionAddress, ConnectionSteam)));
+        UseSteam = s_Connection.Value == ConnectionSteam;
         s_JoinAddress = config.Bind("Multiplayer", "Host Address", "127.0.0.1:7777", "The address of the host you join: their computer's address on the network, with the port (like 192.168.1.20:7777). The Multiplayer screen starts with it.");
         s_Port = config.Bind("Multiplayer", "Port When Hosting", "7777", "When you host: the port the others join on (a number from 1024 to 65535; open it on your router to play over the internet).");
+        s_RoomName = config.Bind("Multiplayer", "Room Name", "", "On Steam, when you host: your room's name, which the others type to join (empty: a random one, shown when you host).");
+        s_JoinRoom = config.Bind("Multiplayer", "Room To Join", "", "On Steam: the name of the host's room you join. The Multiplayer screen starts with it.");
+        s_RoomPassword = config.Bind("Multiplayer", "Room Password", "", "The session's password. When you host: the others must give it to join (empty: anyone with the address or the room's name may join). When you join: the one you give. It is never sent, only a proof of it.");
         s_GuestsControlSpeed = config.Bind("Multiplayer", "Guests May Pause", false, "When you host: the other players may pause the settlement and change its speed too.");
         s_Picks = config.Bind("Multiplayer", "Picks", PicksVote, new ConfigDescription(
             "When you host: who chooses the cornerstones, blueprints, newcomers and orders. A majority vote of every player (your vote breaks a tie), you alone, or anyone (the first to choose).",
             new AcceptableValueList<string>(PicksVote, PicksHost, PicksAnyone)));
-        s_WindowKey = config.Bind("Multiplayer", "Players Key", Key.F8, "Shows and hides the list of players in a session.");
+        s_WindowKey = config.Bind("Multiplayer", "Players Key", Key.F8, "Opens the Players menu in a session: every player, where they are, and (when you host) Kick.");
         s_TraceLogging = config.Bind("Debug", "Trace Logging", false, "For a bug report: log every message between the games.");
 
         // Who a player is to the host, whatever name they use: kept in a file of its own, out of the Mods tab (nothing to set)

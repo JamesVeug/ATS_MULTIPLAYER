@@ -182,6 +182,8 @@ internal class SessionSyncService : ANetworkService
             using (BinaryWriter writer = new BinaryWriter(stream, Encoding.UTF8, true))
             {
                 BuildIdentity.Local().Write(writer);
+                // N-02: the proof of this game's password for the room (never the password itself)
+                RoomPassword.WriteProof(writer, m_RealtimeLayer.CurrentRoom?.Name);
             }
 
             request = stream.ToArray();
@@ -369,10 +371,23 @@ internal class SessionSyncService : ANetworkService
 
         IPlayer joiner = request.Packet.OriginalSender ?? request.Packet.Sender;
         BuildIdentity theirs = null;
+        byte[] proof = Array.Empty<byte>();
         if (request.Data != null && request.Data.Length > 0)
         {
             using BinaryReader reader = new BinaryReader(new MemoryStream(request.Data), Encoding.UTF8);
-            BuildIdentity.TryRead(reader, out theirs);
+            if (BuildIdentity.TryRead(reader, out theirs))
+            {
+                proof = RoomPassword.ReadProof(reader);
+            }
+        }
+
+        // N-02: the password first, so a guest without it learns nothing of this game (not even its build)
+        RoomPassword.Outcome password = RoomPassword.Check(m_RealtimeLayer.CurrentRoom?.Name, proof);
+        if (password is RoomPassword.Outcome.Missing or RoomPassword.Outcome.Wrong)
+        {
+            Refuse(request.Packet, joiner, RoomPassword.Reason(password),
+                password == RoomPassword.Outcome.Missing ? JoinRefusal.PasswordMissing : JoinRefusal.PasswordWrong);
+            return;
         }
 
         // W-06: the same mod, game and other mods; the DLCs are the host's for everyone (DlcCover)
@@ -384,7 +399,7 @@ internal class SessionSyncService : ANetworkService
             return;
         }
 
-        Log($"{joiner.Name} asked for the snapshot ({theirs}).");
+        Log($"{joiner.Name} asked for the snapshot ({theirs}){(password == RoomPassword.Outcome.Matches ? ", with the session's password" : "")}.");
         if ((ours.DLCs & ~theirs.DLCs) != 0)
         {
             Log($"{joiner.Name}'s game lacks {DlcCover.Describe(ours.DLCs & ~theirs.DLCs)}: it shows this game's DLCs for the session.");
@@ -392,11 +407,11 @@ internal class SessionSyncService : ANetworkService
         SendSnapshotTo(request.Packet, joiner, m_RoomGeneration).Forget();
     }
 
-    private void Refuse(Packet packet, IPlayer joiner, string reason)
+    private void Refuse(Packet packet, IPlayer joiner, string reason, JoinRefusal kind = JoinRefusal.Build)
     {
         JoinsRefused++;
         LogWarning($"Refusing {joiner.Name}'s join: {reason}.");
-        m_RealtimeLayer.SendCustomPacket(PacketCodes.JoinRefused, new JoinRefusedNetworkEvent(packet, reason, JoinRefusal.Build).Serialize(), joiner.ActorID);
+        m_RealtimeLayer.SendCustomPacket(PacketCodes.JoinRefused, new JoinRefusedNetworkEvent(packet, reason, kind).Serialize(), joiner.ActorID);
     }
 
     private async UniTaskVoid SendSnapshotTo(Packet request, IPlayer player, int generation)

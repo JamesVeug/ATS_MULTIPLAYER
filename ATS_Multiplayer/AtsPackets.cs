@@ -58,6 +58,9 @@ internal static class AtsPackets
     /// <summary>W-05: the host's embark screen as it is now: closed, or the field and its picks (to the guests).</summary>
     public const PacketCodes EmbarkView = (PacketCodes)165;
 
+    /// <summary>U-05: where a player's game is and how long it has been in the session (to every other player).</summary>
+    public const PacketCodes PlayerState = (PacketCodes)166;
+
     /// <summary>The service that carries the host's profile (progress and world map) to a guest.</summary>
     public const ANetworkService.ServiceTypes WorldSyncService = (ANetworkService.ServiceTypes)100;
 
@@ -81,4 +84,7 @@ internal static class AtsPackets
 
     /// <summary>P-01, P-02: every player's pointer on the others' screens.</summary>
     public const ANetworkService.ServiceTypes PointerSyncService = (ANetworkService.ServiceTypes)107;
+
+    /// <summary>U-05: where each player is, and the host's removal of a player.</summary>
+    public const ANetworkService.ServiceTypes RosterService = (ANetworkService.ServiceTypes)108;
 }

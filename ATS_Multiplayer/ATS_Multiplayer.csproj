@@ -40,6 +40,8 @@
         <Reference Include="$(ATSManaged)/DOTween.dll" Private="false" />
         <Reference Include="$(ATSManaged)/Unity.InputSystem.dll" Private="false" />
         <Reference Include="$(ATSManaged)/Sirenix.Serialization.dll" Private="false" />
+        <!-- The Steam wrapper the game ships and starts (N-01, Steam/SteamService.cs). Referenced, never redistributed. -->
+        <Reference Include="$(ATSManaged)/com.rlabrecque.steamworks.net.dll" Private="false" />
         <!-- The user's ATS API mod (texts, and more to come), from the mod manager's profile -->
         <Reference Include="$(ATSProfilePath)/BepInEx/plugins/ATS_API_Devs-API/API.dll" Private="false" />
     </ItemGroup>

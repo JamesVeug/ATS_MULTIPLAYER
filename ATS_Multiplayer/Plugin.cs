@@ -67,11 +67,19 @@ public class Plugin : BaseUnityPlugin
         GameObject root = new GameObject("RealtimeManager");
         root.transform.SetParent(transform);
 
-        // The transport: one child holding the IRealtimeLayer everything else looks up. Direct only for now: the host
-        // listens on Direct / Port and the others connect to its address (Steam: docs/BACKLOG.md, N-01)
-        GameObject layer = new GameObject("DirectService");
+        // The transport: one child holding the IRealtimeLayer everything else looks up, chosen once by the Connection
+        // setting (N-01): Steam (a lobby found by the room's name, Steam's relay between the games), or the host's address
+        // (the Direct transport: the host listens on Port When Hosting and the others connect to its address)
+        GameObject layer = new GameObject(Configs.UseSteam ? "SteamService" : "DirectService");
         layer.transform.SetParent(root.transform);
-        layer.AddComponent<DirectService>();
+        if (Configs.UseSteam)
+        {
+            layer.AddComponent<Steam.SteamService>();
+        }
+        else
+        {
+            layer.AddComponent<DirectService>();
+        }
 
         root.AddComponent<RealtimeConnectionController>();
         root.AddComponent<PlayerManager>();
@@ -115,6 +123,9 @@ public class Plugin : BaseUnityPlugin
             // Beside each other: pointers (P-01, P-02) and the host's embark screen (W-05), each the latest only
             new(AtsPackets.Pointer, Authority.Everyone, SequencedType.None),
             new(AtsPackets.EmbarkView, Authority.OnlyHost, SequencedType.None),
+            // The players menu (U-05): where each player is, and the host's removal of one (the shared code's message)
+            new(AtsPackets.PlayerState, Authority.Everyone, SequencedType.None),
+            new(PacketCodes.KickPlayer, Authority.OnlyHost, SequencedType.None),
         };
         dispatcher.PacketDatabase = packets;
 
@@ -127,6 +138,7 @@ public class Plugin : BaseUnityPlugin
         root.AddComponent<NewsSyncService>();
         root.AddComponent<ActionSyncService>();
         root.AddComponent<PointerSyncService>();
+        root.AddComponent<RosterService>();
         return manager;
     }
 

@@ -22,6 +22,10 @@ internal static class Words
     public static string NotNow { get; private set; }
     public static string ResultWaiting { get; private set; }
     public static string ResultHostLeaving { get; private set; }
+    public static string HostCaptionSteam { get; private set; }
+    public static string HostingSteam { get; private set; }
+    public static string JoinCaptionSteam { get; private set; }
+    public static string PasswordCaption { get; private set; }
 
     /// <summary>Called in the plugin's Awake: the API adds the texts to the game's with its own, before the menu first loads.</summary>
     public static void Register()
@@ -40,6 +44,11 @@ internal static class Words
         // E-01, E-02: a guest's result screen, whose buttons are the host's
         ResultWaiting = Add("ResultWaiting", "Waiting for {0}");
         ResultHostLeaving = Add("ResultHostLeaving", "{0} is going back to the world map");
+        // N-01, N-02: on Steam a room has a name; a session may have a password on either connection
+        HostCaptionSteam = Add("HostCaptionSteam", "Host a room on Steam, named (empty: a random name)");
+        HostingSteam = Add("HostingSteam", "Hosting room {0} on Steam. Others join with that name.");
+        JoinCaptionSteam = Add("JoinCaptionSteam", "Join a room on Steam by its name");
+        PasswordCaption = Add("PasswordCaption", "Password (when you host: asked of the others; empty: none)");
     }
 
     private static string Add(string name, string english) => LocalizationManager.NewString(Plugin.PLUGIN_GUID, "Menu", name, english);

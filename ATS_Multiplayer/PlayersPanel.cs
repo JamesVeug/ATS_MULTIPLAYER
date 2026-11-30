@@ -15,7 +15,7 @@ namespace ATS_Multiplayer;
 /// host's mark, the round trip to the host), where the host is when that is news, the host's settlement waiting for its
 /// guests (and its Start without waiting), the open votes (and the host's Close the votes), and the session's latest notice.
 /// Made of the game's own parts: its tooltip frame, its fonts and its default button, on the scene's main canvas under the
-/// game's popups. The Players Key (F8) hides and shows it. Hosting, leaving and closing are in the game's own menus
+/// game's popups. The Players menu (U-05, <see cref="PlayersMenu"/>, the Players Key) hides and shows it. Hosting, leaving and closing are in the game's own menus
 /// (<c>Patches/SessionMenus_Patches.cs</c>) and the main menu's Multiplayer screen.
 /// </summary>
 internal class PlayersPanel : MonoBehaviour
@@ -52,7 +52,8 @@ internal class PlayersPanel : MonoBehaviour
         Keyboard keyboard = Keyboard.current;
         if (keyboard != null && Configs.WindowKey != Key.None && keyboard[Configs.WindowKey].wasPressedThisFrame && !Typing())
         {
-            Visible = !Visible;
+            // U-05: the key opens and closes the Players menu (which shows and hides this panel)
+            PlayersMenu.Toggle();
             m_NextRefresh = 0f;
         }
 
@@ -103,8 +104,11 @@ internal class PlayersPanel : MonoBehaviour
 
         m_Root.SetActive(true);
         float y = Pad;
-        m_Title.text = session.IsHost ? $"Multiplayer: you host at {session.RoomName}" : "Multiplayer";
-        y += 28f;
+        m_Title.text = !session.IsHost ? "Multiplayer" : Configs.UseSteam ? $"Multiplayer: you host room {session.RoomName}" : $"Multiplayer: you host at {session.RoomName}";
+        // A long address wraps the title onto a second line: the rows go under it (U-05)
+        float titleHeight = Mathf.Max(26f, m_Title.GetPreferredValues(m_Title.text, Width - 2f * Pad, 0f).y + 2f);
+        ((RectTransform)m_Title.transform).sizeDelta = new Vector2(Width - 2f * Pad, titleHeight);
+        y += titleHeight + 2f;
 
         // The players
         List<IPlayer> players = session.Players();
@@ -206,7 +210,11 @@ internal class PlayersPanel : MonoBehaviour
 
             foreach (KeyValuePair<int, string> gone in m_Known.Where(k => !now.ContainsKey(k.Key)))
             {
-                Session.Tell($"{gone.Value} left the session.");
+                // U-05: a removed player was told as removed already
+                if (!session.Roster.RemovedLately(gone.Key))
+                {
+                    Session.Tell($"{gone.Value} left the session.");
+                }
             }
         }
 

@@ -31,6 +31,9 @@ internal class MultiplayerPopup : Popup
     private TMP_Text m_Status;
     private TMP_InputField m_Name;
     private TMP_InputField m_Address;
+    private TMP_InputField m_RoomName;
+    private TMP_InputField m_Password;
+    private TMP_Text m_PasswordCaption;
     private Button m_Host;
     private Button m_Join;
     private LocalizationText m_HostLabel;
@@ -86,7 +89,7 @@ internal class MultiplayerPopup : Popup
 
     private void BuildContent()
     {
-        content.sizeDelta = new Vector2(1000f, 640f);
+        content.sizeDelta = new Vector2(1000f, 730f);
 
         // The header and the close button (with the game's BackableButton: Esc presses it)
         LocalizationText header = content.Find("HeaderText").GetComponent<LocalizationText>();
@@ -117,19 +120,39 @@ internal class MultiplayerPopup : Popup
         m_Name.onEndEdit.AddListener(text => Configs.PlayerName = text);
         Destroy(row.Find("Pick").gameObject);
 
-        // Host
+        // Host: on Steam the room's name (N-02); on the address, the port others join on
         row = Row(slot, rowsRect, 1);
         m_HostCaption = Caption(row);
         m_HostLine = Line(row);
-        Destroy(row.Find("Name").gameObject);
+        if (Configs.UseSteam)
+        {
+            m_RoomName = Field(row, 32);
+            m_RoomName.onEndEdit.AddListener(text => Configs.RoomName = text);
+            m_HostLine.gameObject.SetActive(false);
+        }
+        else
+        {
+            Destroy(row.Find("Name").gameObject);
+        }
+
         m_Host = RowButton(row, Words.HostButton, OnHost, out m_HostLabel);
 
-        // Join
+        // Join: the host's address, or on Steam its room's name
         row = Row(slot, rowsRect, 2);
         m_JoinCaption = Caption(row);
         m_Address = Field(row, 64);
-        m_Address.onEndEdit.AddListener(text => Configs.JoinAddress = text);
+        m_Address.onEndEdit.AddListener(text => SetJoinField(text));
         m_Join = RowButton(row, Words.JoinButton, OnJoin, out _);
+
+        // The session's password (N-02): asked of the others when hosting, given when joining
+        row = Row(slot, rowsRect, 3);
+        m_PasswordCaption = Caption(row);
+        m_PasswordCaption.rectTransform.sizeDelta = new Vector2(800f, 26f);
+        m_Password = Field(row, 64);
+        m_Password.contentType = TMP_InputField.ContentType.Password;
+        m_Password.ForceLabelUpdate();
+        m_Password.onEndEdit.AddListener(text => Configs.RoomPassword = text);
+        Destroy(row.Find("Pick").gameObject);
 
         // What is going on, or why the buttons are greyed
         m_Status = Instantiate(slot.Find("Date").GetComponent<TMP_Text>(), rowsRect, false);
@@ -138,7 +161,7 @@ internal class MultiplayerPopup : Popup
         status.anchorMin = new Vector2(0f, 1f);
         status.anchorMax = new Vector2(1f, 1f);
         status.pivot = new Vector2(0.5f, 1f);
-        status.anchoredPosition = new Vector2(0f, -(3f * (RowHeight + RowGap) + 4f));
+        status.anchoredPosition = new Vector2(0f, -(4f * (RowHeight + RowGap) + 4f));
         status.sizeDelta = new Vector2(-20f, 76f);
         m_Status.enableWordWrapping = true;
         m_Status.alignment = TextAlignmentOptions.TopLeft;
@@ -242,10 +265,31 @@ internal class MultiplayerPopup : Popup
     /// <summary>What shows and hides: the content, as the Profiles popup's (the object itself stays active, so its Update runs).</summary>
     public override GameObject GetMainParent() => content.gameObject;
 
+    /// <summary>What the Join field holds: the host's address, or on Steam its room's name.</summary>
+    private static string JoinField => Configs.UseSteam ? Configs.JoinRoom : Configs.JoinAddress;
+
+    private static void SetJoinField(string text)
+    {
+        if (Configs.UseSteam)
+        {
+            Configs.JoinRoom = text;
+        }
+        else
+        {
+            Configs.JoinAddress = text;
+        }
+    }
+
     public void Show()
     {
         m_Name.text = Configs.PlayerName;
-        m_Address.text = Configs.JoinAddress;
+        m_Address.text = JoinField;
+        m_Password.text = Configs.RoomPassword;
+        if (m_RoomName != null)
+        {
+            m_RoomName.text = Configs.RoomName;
+        }
+
         Refresh();
         AnimateShow();
     }
@@ -261,7 +305,12 @@ internal class MultiplayerPopup : Popup
         if (m_Name != null)
         {
             Configs.PlayerName = m_Name.text;
-            Configs.JoinAddress = m_Address.text;
+            SetJoinField(m_Address.text);
+            Configs.RoomPassword = m_Password.text;
+            if (m_RoomName != null)
+            {
+                Configs.RoomName = m_RoomName.text;
+            }
         }
     }
 
@@ -283,9 +332,17 @@ internal class MultiplayerPopup : Popup
         }
 
         m_NameCaption.text = Words.Get(Words.NameCaption);
-        m_HostCaption.text = Words.Get(Words.HostCaption);
-        m_JoinCaption.text = Words.Get(Words.JoinCaption);
-        m_HostLine.text = session.IsHost ? Words.Get(Words.Hosting, session.RoomName) : Words.Get(Words.HostDescription, Configs.Port);
+        bool steam = Configs.UseSteam;
+        m_HostCaption.text = Words.Get(steam ? Words.HostCaptionSteam : Words.HostCaption);
+        m_JoinCaption.text = Words.Get(steam ? Words.JoinCaptionSteam : Words.JoinCaption);
+        m_PasswordCaption.text = Words.Get(Words.PasswordCaption);
+        m_HostLine.text = session.IsHost ? Words.Get(steam ? Words.HostingSteam : Words.Hosting, session.RoomName) : Words.Get(Words.HostDescription, Configs.Port);
+        if (m_RoomName != null)
+        {
+            // On Steam: the name field until hosting, then the line with the room's name
+            m_RoomName.gameObject.SetActive(!session.IsHost);
+            m_HostLine.gameObject.SetActive(session.IsHost);
+        }
 
         string hostLabel = session.IsHost ? Words.CloseButton : Words.HostButton;
         if (m_HostLabel.key != hostLabel)
@@ -300,6 +357,11 @@ internal class MultiplayerPopup : Popup
         m_Join.interactable = whyNotJoin == null;
         m_Name.interactable = !session.InRoom && !session.Busy;
         m_Address.interactable = !session.InRoom && !session.Busy;
+        m_Password.interactable = !session.InRoom && !session.Busy;
+        if (m_RoomName != null)
+        {
+            m_RoomName.interactable = !session.InRoom && !session.Busy;
+        }
 
         bool fresh = session.Notice.Length > 0 && Time.realtimeSinceStartup - session.NoticeAt < 60f;
         if (session.Busy)

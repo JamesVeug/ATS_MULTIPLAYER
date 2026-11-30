@@ -30,8 +30,8 @@ internal static class ControlTools
             "{\"type\":\"object\",\"properties\":{\"address\":{\"type\":\"string\"}},\"required\":[\"address\"]}",
             args => Start("join", () => Session.Instance.Join(Str(args, "address") ?? throw new ArgumentException("give {address}"))));
         Add(addTool, "leave", "Leave the session (a host closes it). A guest's game goes back to its own profile.", false, null, _ => Start("leave", () => Session.Instance.Leave()));
-        Add(addTool, "configure", "Set this copy's player name, the port it hosts on, its player ID (two copies on one machine need different ports to host and different IDs), or the address the Multiplayer screen's Join field starts with ({joinAddress}); {picks}: the host's Picks setting (vote, host or anyone, as its dropdown's choices).", false,
-            "{\"type\":\"object\",\"properties\":{\"name\":{\"type\":\"string\"},\"port\":{\"type\":\"integer\"},\"playerId\":{\"type\":\"string\"},\"joinAddress\":{\"type\":\"string\"}}}",
+        Add(addTool, "configure", "Set this copy's player name, the port it hosts on, its player ID (two copies on one machine need different ports to host and different IDs), or the address the Multiplayer screen's Join field starts with ({joinAddress}); {picks}: the host's Picks setting (vote, host or anyone, as its dropdown's choices); {connection: Steam | Address}: the Connection setting, used from the next start; N-02: {roomName} (hosting on Steam), {joinRoom} (the Steam room the Join field starts with), {password} (the session's password: asked when hosting, given when joining; empty for none).", false,
+            "{\"type\":\"object\",\"properties\":{\"name\":{\"type\":\"string\"},\"port\":{\"type\":\"integer\"},\"playerId\":{\"type\":\"string\"},\"joinAddress\":{\"type\":\"string\"},\"picks\":{\"type\":\"string\"},\"connection\":{\"type\":\"string\"},\"roomName\":{\"type\":\"string\"},\"joinRoom\":{\"type\":\"string\"},\"password\":{\"type\":\"string\"}}}",
             Configure);
         Add(addTool, "players", "U-04: the players panel as this game shows it (shown or hidden, its title, each player with the host's mark and the round trip, where the host is, the votes, its buttons, the latest notice); {visible: true|false} shows or hides it, as the Players Key does.", false,
             "{\"type\":\"object\",\"properties\":{\"visible\":{\"type\":\"boolean\"}}}",
@@ -43,6 +43,62 @@ internal static class ControlTools
                 }
 
                 return Json(PlayersPanel.Instance.Report());
+            });
+        Add(addTool, "players_menu", "U-05: the Players menu as this game shows it (open or not, each row: the player, where they are, how long in, round trip, the host's Kick button and its label), the roster's counts; {open: true|false} opens or closes it as the game menu's Players button does; {press_kick: actor} presses that row's Kick as a click does (twice within 4 s kicks); {toggle_panel: true} presses its corner-list button.", false,
+            "{\"type\":\"object\",\"properties\":{\"open\":{\"type\":\"boolean\"},\"press_kick\":{\"type\":\"integer\"},\"toggle_panel\":{\"type\":\"boolean\"}}}",
+            args =>
+            {
+                JObject json = Parse(args);
+                string why = null;
+                if (json.Value<bool?>("open") is { } open)
+                {
+                    if (open)
+                    {
+                        why = PlayersMenu.Current != null && PlayersMenu.Current.Open ? null : PlayersMenu.Show();
+                    }
+                    else
+                    {
+                        PlayersMenu.CloseIfOpen();
+                    }
+                }
+
+                if (why == null && json.Value<int?>("press_kick") is { } actor)
+                {
+                    why = PlayersMenu.PressKick(actor);
+                }
+
+                if (why == null && json.Value<bool?>("toggle_panel") == true)
+                {
+                    PlayersPanel.Instance.Visible = !PlayersPanel.Instance.Visible;
+                }
+
+                if (why != null)
+                {
+                    throw new InvalidOperationException(why);
+                }
+
+                Dictionary<string, object> report = PlayersMenu.Report();
+                report["roster"] = Session.Instance.Roster.Report();
+                report["panelVisible"] = PlayersPanel.Instance.Visible;
+                return Json(report);
+            });
+        Add(addTool, "steam", "N-01: the Steam connection: whether Steam runs, this account, the lobby of the room hosted or joined (and its room name), the connections, messages and bytes over Steam, the last lobby search; {loopback: [sizes], reliable: true} sends messages of those sizes through a pair of Steam connections inside this game (Steam's own loopback) with the layer's send and receive code and compares them. Only with the Connection setting on Steam at the game's start.", false,
+            "{\"type\":\"object\",\"properties\":{\"loopback\":{\"type\":\"array\",\"items\":{\"type\":\"integer\"}},\"reliable\":{\"type\":\"boolean\"}}}",
+            args =>
+            {
+                if (Session.Instance.Layer is not Steam.SteamService steam)
+                {
+                    throw new InvalidOperationException("this game started with the Connection setting on Address: set it to Steam and start the game again");
+                }
+
+                JObject json = Parse(args);
+                Dictionary<string, object> report = steam.Report();
+                if (json["loopback"] is JArray sizes)
+                {
+                    report["loopback"] = steam.Loopback(sizes.Select(t => (int)t).ToArray(), json.Value<bool?>("reliable") ?? true);
+                }
+
+                return Json(report);
             });
         Add(addTool, "test_host_save", "TEST AID: on the host, write the profile's progress and world map as the game does after a change (nothing is changed), so the guests are sent the world again.", false, null, TestHostSave);
         Add(addTool, "test_guest_action", "TEST AID: on a guest, try what only the host may do ({action: 'load_game' | 'save'}) and report whether it was refused.", false,
@@ -363,7 +419,36 @@ internal static class ControlTools
             Configs.JoinAddress = address;
         }
 
-        return Json(new Dictionary<string, object> { ["name"] = Configs.PlayerName, ["port"] = Configs.Port, ["playerId"] = Configs.PlayerId, ["joinAddress"] = Configs.JoinAddress });
+        // N-02: the room's name when hosting on Steam, the room joined on Steam, the session's password
+        if (json.Value<string>("roomName") is { } roomName)
+        {
+            Configs.RoomName = roomName;
+        }
+
+        if (json.Value<string>("joinRoom") is { } joinRoom)
+        {
+            Configs.JoinRoom = joinRoom;
+        }
+
+        if (json.Value<string>("password") is { } password)
+        {
+            Configs.RoomPassword = password;
+        }
+
+        if (json.Value<string>("connection") is { } connection)
+        {
+            // N-01: the setting (written to the shared config file at once); the transport changes at the next start
+            Configs.Connection = connection.Equals("steam", StringComparison.OrdinalIgnoreCase) ? Configs.ConnectionSteam
+                : connection.Equals("address", StringComparison.OrdinalIgnoreCase) || connection.Equals("direct", StringComparison.OrdinalIgnoreCase) ? Configs.ConnectionAddress
+                : throw new ArgumentException("connection: Steam or Address");
+        }
+
+        return Json(new Dictionary<string, object>
+        {
+            ["name"] = Configs.PlayerName, ["port"] = Configs.Port, ["playerId"] = Configs.PlayerId, ["joinAddress"] = Configs.JoinAddress,
+            ["roomName"] = Configs.RoomName, ["joinRoom"] = Configs.JoinRoom, ["passwordSet"] = RoomPassword.IsSet,
+            ["connection"] = Configs.Connection, ["connectionThisStart"] = Configs.UseSteam ? Configs.ConnectionSteam : Configs.ConnectionAddress,
+        });
     }
 
     private static string Status()
@@ -382,6 +467,8 @@ internal static class ControlTools
             ["inRoom"] = session.InRoom,
             ["isHost"] = session.IsHost,
             ["room"] = session.RoomName,
+            ["connection"] = Configs.UseSteam ? Configs.ConnectionSteam : Configs.ConnectionAddress,
+            ["connectionSetting"] = Configs.Connection,
             ["connection"] = session.Connection.CurrentState.ToString(),
             // E-03: getting back in after a drop
             ["recovery"] = new Dictionary<string, object>
@@ -413,6 +500,9 @@ internal static class ControlTools
                 ["hostBuild"] = session.Sync.HostIdentity?.Report(),
                 ["snapshotsSent"] = session.Sync.SnapshotsSent,
                 ["joinsRefused"] = session.Sync.JoinsRefused,
+                ["passwordSet"] = RoomPassword.IsSet,
+                ["refusedPasswordMissing"] = RoomPassword.RefusedMissing,
+                ["refusedPasswordWrong"] = RoomPassword.RefusedWrong,
             },
             ["worldSync"] = new Dictionary<string, object>
             {
