@@ -186,7 +186,7 @@ internal static class StateJson
     }
 
     /// <summary>A thing's key in a list: its id, or for a glade (which has none) its first field.</summary>
-    private static string Id(JToken item)
+    internal static string Id(JToken item)
     {
         if (item is not JObject obj)
         {
@@ -202,7 +202,7 @@ internal static class StateJson
     }
 
     /// <summary>The same key of a live object (<see cref="Id(JToken)"/>).</summary>
-    private static string IdOf(object item)
+    internal static string IdOf(object item)
     {
         JsonObjectContract contract = item == null ? null : ObjectContract(item.GetType());
         if (contract == null)
@@ -220,7 +220,7 @@ internal static class StateJson
         return fields != null && !fields.Ignored && fields.ValueProvider.GetValue(item) is IList { Count: > 0 } list ? "f:" + ToToken(list[0]).ToString(Formatting.None) : null;
     }
 
-    private static bool HasKey(Type element)
+    internal static bool HasKey(Type element)
     {
         JsonObjectContract contract = ObjectContract(element);
         return contract != null && (contract.Properties.GetClosestMatchProperty("id") != null || contract.Properties.GetClosestMatchProperty("fields") != null);
@@ -582,7 +582,7 @@ internal static class StateJson
 
     private static bool IsPlain(Type type) => type.IsPrimitive || type.IsEnum || type == typeof(string) || type == typeof(decimal) || type == typeof(DateTime);
 
-    private static JsonObjectContract ObjectContract(Type type) => Serializer.ContractResolver.ResolveContract(type) as JsonObjectContract;
+    internal static JsonObjectContract ObjectContract(Type type) => Serializer.ContractResolver.ResolveContract(type) as JsonObjectContract;
 
 
     private static (Type key, Type value) DictionaryTypes(Type type)
@@ -592,7 +592,7 @@ internal static class StateJson
         return (arguments[0], arguments[1]);
     }
 
-    private static Type ListElement(Type type)
+    internal static Type ListElement(Type type)
     {
         Type generic = type.GetInterfaces().Concat(new[] { type }).FirstOrDefault(i => i.IsGenericType && i.GetGenericTypeDefinition() == typeof(IList<>));
         return generic?.GetGenericArguments()[0] ?? typeof(object);

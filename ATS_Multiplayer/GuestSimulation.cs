@@ -66,7 +66,7 @@ internal static class GuestSimulation
     };
 
     /// <summary>Namespaces inside those that are views (their panels, markers and counters).</summary>
-    private static readonly string[] ViewNamespaces = { ".UI", ".View", "Eremite.Services.Twitch", "Eremite.Services.World" };
+    private static readonly string[] ViewNamespaces = { ".UI", ".View", "Eremite.Services.Twitch", "Eremite.Services.World", "Eremite.Services.Monitors" };
 
     /// <summary>Types in a simulation namespace that are views, input or the app's own: they keep running on a guest.</summary>
     private static readonly HashSet<string> ViewTypes = new()

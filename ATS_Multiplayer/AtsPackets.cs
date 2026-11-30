@@ -37,6 +37,12 @@ internal static class AtsPackets
     /// <summary>R-08: where the host's villagers are and what they show (unreliable, to the guests).</summary>
     public const PacketCodes ActorMotion = (PacketCodes)158;
 
+    /// <summary>R-12: one item of the host's news (to the guests).</summary>
+    public const PacketCodes News = (PacketCodes)159;
+
+    /// <summary>R-13: the host's hash of one part of its settlement at a version, for a guest to check its own against (to the guests).</summary>
+    public const PacketCodes StateCheck = (PacketCodes)160;
+
     /// <summary>The service that carries the host's profile (progress and world map) to a guest.</summary>
     public const ANetworkService.ServiceTypes WorldSyncService = (ANetworkService.ServiceTypes)100;
 
@@ -51,4 +57,7 @@ internal static class AtsPackets
 
     /// <summary>R-08: the host's villagers as puppets on every guest.</summary>
     public const ANetworkService.ServiceTypes ActorSyncService = (ANetworkService.ServiceTypes)104;
+
+    /// <summary>R-12: the host's news on every guest.</summary>
+    public const ANetworkService.ServiceTypes NewsSyncService = (ANetworkService.ServiceTypes)105;
 }

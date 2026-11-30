@@ -10,6 +10,7 @@ using Eremite.Model.State;
 using Eremite.Services;
 using Eremite.MapObjects;
 using Newtonsoft.Json.Linq;
+using Newtonsoft.Json.Serialization;
 using UnityEngine;
 using SettlementState = Eremite.Model.State.GameState;
 
@@ -31,26 +32,42 @@ internal abstract class StatePart
 
     public abstract void Apply(SettlementState state, JToken change);
 
-    private JToken m_Sent;
+    /// <summary>The host: the part as last sent, which the next changes are taken against.</summary>
+    protected JToken Sent { get; set; }
 
     /// <summary>The host: the whole part, which the next changes are taken against.</summary>
     public virtual JToken Whole(SettlementState state)
     {
-        m_Sent = Capture(state);
-        return m_Sent;
+        Sent = Capture(state);
+        return Sent;
     }
 
     /// <summary>The host: what changed since the part was last sent (whole or changed), or null.</summary>
     public virtual JToken Change(SettlementState state)
     {
         JToken now = Capture(state);
-        JToken change = m_Sent == null ? StateJson.Whole(now) : StateJson.Diff(m_Sent, now);
-        m_Sent = now;
+        JToken change = Sent == null ? StateJson.Whole(now) : StateJson.Diff(Sent, now);
+        Sent = now;
         return change;
     }
 
     /// <summary>The host: nothing sent yet (a new settlement).</summary>
-    public virtual void Reset() => m_Sent = null;
+    public virtual void Reset() => Sent = null;
+
+    /// <summary>
+    /// R-13: how many slices a check of this part comes in (R-14: a large part is checked a slice at a time, so neither game
+    /// reads it whole in one frame). Slice <c>k</c> of <c>n</c> is the same things on both games.
+    /// </summary>
+    public virtual int CheckSlices => 1;
+
+    /// <summary>R-13, the host: the hash of a slice of the part as last sent (the state a guest at the current version holds), or null.</summary>
+    public virtual string SentHash(int slice) => Sent == null ? null : StateHash.Of(Sent);
+
+    /// <summary>R-13, a guest: the hash of the same slice of the part as this game holds it, taken the same way as <see cref="SentHash"/>.</summary>
+    public virtual string GuestHash(SettlementState state, int slice) => StateHash.Of(Capture(state));
+
+    /// <summary>Which of <paramref name="slices"/> slices a thing of this key is in: the same on every game.</summary>
+    public static int SliceOf(string key, int slices) => slices <= 1 ? 0 : (int)(StateHash.Fnv(key) % (ulong)slices);
 
     /// <summary>What the hook compares against after the change (on a guest, before it is written).</summary>
     public virtual object Before(SettlementState state) => null;
@@ -80,8 +97,279 @@ internal class FieldPart : StatePart
 
     public override JToken Capture(SettlementState state) => Filter(StateJson.ToToken(m_Field.GetValue(state)));
 
-    /// <summary>The part's JSON without what is sent some other way or not at all.</summary>
-    protected virtual JToken Filter(JToken token) => token;
+    /// <summary>The part's JSON without what is sent some other way or not at all: each item of its lists through <see cref="FilterItem"/>.</summary>
+    protected JToken Filter(JToken token)
+    {
+        if (token is JObject part)
+        {
+            foreach (JProperty member in part.Properties())
+            {
+                FilterList(member.Name, member.Value);
+            }
+        }
+
+        return token;
+    }
+
+    private void FilterList(string member, JToken list)
+    {
+        if (list is JArray items)
+        {
+            foreach (JObject item in items.OfType<JObject>())
+            {
+                FilterItem(member, item);
+            }
+        }
+    }
+
+    /// <summary>An item of the part's list <paramref name="member"/> without what is sent some other way.</summary>
+    protected virtual void FilterItem(string member, JObject item)
+    {
+    }
+
+    // ---- R-14: a large part read a slice at a time ----
+
+    /// <summary>
+    /// R-14: in how many slices the part's lists of things with ids (buildings, villagers) are read on the host. Each look
+    /// reads one slice of their things again, and the rest of the part, and what was sent is kept in step look by look;
+    /// a thing new to a list or gone from it is found at every look. With <c>n</c> slices the part is looked at
+    /// <c>n</c> times as often, so each thing is read as often as unsliced, at a <c>1/n</c> of the cost a look.
+    /// </summary>
+    protected virtual int Slices => 1;
+
+    public override int CheckSlices => Slices;
+
+    private int m_Slice;
+
+    private JsonObjectContract Contract(object part) => StateJson.ObjectContract(part.GetType());
+
+    private HashSet<string> m_KeyedMembers;
+
+    /// <summary>The part's members that are lists of things with ids, by their JSON names: the same on every game.</summary>
+    private HashSet<string> KeyedMembers => m_KeyedMembers ??= new HashSet<string>(
+        StateJson.ObjectContract(m_Field.FieldType).Properties.Where(p => !p.Ignored && p.Readable && IsKeyedList(p)).Select(p => p.PropertyName));
+
+    private static bool IsKeyedList(JsonProperty property) =>
+        typeof(IList).IsAssignableFrom(property.PropertyType) && !property.PropertyType.IsArray && StateJson.HasKey(StateJson.ListElement(property.PropertyType));
+
+    private JToken Item(string member, object item)
+    {
+        JToken token = StateJson.ToToken(item);
+        if (token is JObject obj)
+        {
+            FilterItem(member, obj);
+        }
+
+        return token;
+    }
+
+    public override JToken Change(SettlementState state)
+    {
+        if (Slices <= 1 || Sent is not JObject sent)
+        {
+            return base.Change(state);
+        }
+
+        object part = m_Field.GetValue(state);
+        int slice = m_Slice++ % Slices;
+        JObject members = new JObject();
+        foreach (JsonProperty property in Contract(part).Properties)
+        {
+            if (property.Ignored || !property.Readable)
+            {
+                continue;
+            }
+
+            string name = property.PropertyName;
+            object value = property.ValueProvider.GetValue(part);
+            JToken change = null;
+            bool sliced = false;
+            if (IsKeyedList(property) && value is IList { Count: > 0 } list && sent[name] is JArray { Count: > 0 } old)
+            {
+                change = SlicedListChange(name, old, list, slice);
+                sliced = m_LastSlicedOk;
+            }
+
+            if (!sliced)
+            {
+                // Any other member, or a list that could not be read by slices: read whole and compared
+                JToken now = StateJson.ToToken(value);
+                FilterList(name, now);
+                change = StateJson.Diff(sent[name], now);
+                if (change != null)
+                {
+                    sent[name] = now;
+                }
+            }
+
+            if (change != null)
+            {
+                members[name] = change;
+            }
+        }
+
+        return members.Count > 0 ? new JObject { [StateJson.Members] = members } : null;
+    }
+
+    private bool m_LastSlicedOk;
+
+    /// <summary>
+    /// A list of things with ids: the things of this slice read again and compared, the new ones read, the gone ones
+    /// removed; <paramref name="old"/> (what was sent) kept in step in place. Null when nothing changed; null with
+    /// <see cref="m_LastSlicedOk"/> false when the list cannot be read by slices (an item without an id, two alike).
+    /// </summary>
+    private JToken SlicedListChange(string member, JArray old, IList list, int slice)
+    {
+        m_LastSlicedOk = false;
+        Dictionary<string, JToken> oldById = new Dictionary<string, JToken>(old.Count);
+        List<string> oldIds = new List<string>(old.Count);
+        foreach (JToken token in old)
+        {
+            string id = StateJson.Id(token);
+            if (id == null || oldById.ContainsKey(id))
+            {
+                return null;
+            }
+
+            oldById[id] = token;
+            oldIds.Add(id);
+        }
+
+        JObject changed = new JObject();
+        List<string> nowIds = new List<string>(list.Count);
+        HashSet<string> seen = new HashSet<string>();
+        List<JToken> nowTokens = new List<JToken>(list.Count);
+        foreach (object item in list)
+        {
+            string id = StateJson.IdOf(item);
+            if (id == null || !seen.Add(id))
+            {
+                return null;
+            }
+
+            nowIds.Add(id);
+            if (!oldById.TryGetValue(id, out JToken was))
+            {
+                JToken fresh = Item(member, item);
+                changed[id] = StateJson.Whole(fresh.DeepClone());
+                nowTokens.Add(fresh);
+            }
+            else if (SliceOf(id, Slices) == slice)
+            {
+                JToken fresh = Item(member, item);
+                if (StateJson.Diff(was, fresh) is { } change)
+                {
+                    changed[id] = change;
+                    nowTokens.Add(fresh);
+                }
+                else
+                {
+                    nowTokens.Add(was);
+                }
+            }
+            else
+            {
+                nowTokens.Add(was);
+            }
+        }
+
+        m_LastSlicedOk = true;
+        JArray removed = new JArray(oldIds.Where(id => !seen.Contains(id)));
+        // As StateJson.Diff gives it: the order only when it is not the old one with the new things after it
+        List<string> expected = oldIds.Where(seen.Contains).Concat(nowIds.Where(id => !oldById.ContainsKey(id))).ToList();
+        JArray order = expected.SequenceEqual(nowIds) ? null : new JArray(nowIds);
+
+        // What was sent, in step: the same tokens where nothing changed (no copy), in the list's order
+        old.RemoveAll();
+        foreach (JToken token in nowTokens)
+        {
+            old.Add(token);
+        }
+
+        JObject node = new JObject();
+        if (changed.Count > 0)
+        {
+            node[StateJson.Members] = changed;
+        }
+
+        if (removed.Count > 0)
+        {
+            node[StateJson.Removed] = removed;
+        }
+
+        if (order != null)
+        {
+            node[StateJson.Order] = order;
+        }
+
+        return node.Count > 0 ? node : null;
+    }
+
+    // ---- R-13 with R-14: a check of one slice: the part's other members, and the things of its lists in that slice ----
+
+    public override string SentHash(int slice)
+    {
+        if (Slices <= 1 || Sent is not JObject sent)
+        {
+            return base.SentHash(slice);
+        }
+
+        StateHash hash = new StateHash();
+        foreach (JProperty member in sent.Properties().OrderBy(p => p.Name, StringComparer.Ordinal))
+        {
+            hash.Add(member.Name);
+            if (KeyedMembers.Contains(member.Name) && member.Value is JArray { Count: > 0 } items)
+            {
+                hash.Add(items.Count);
+                foreach (JToken item in items.Where(i => SliceOf(StateJson.Id(i), Slices) == slice))
+                {
+                    hash.Add(item);
+                }
+            }
+            else
+            {
+                hash.Add(member.Value);
+            }
+        }
+
+        return hash.Value;
+    }
+
+    public override string GuestHash(SettlementState state, int slice)
+    {
+        if (Slices <= 1)
+        {
+            return base.GuestHash(state, slice);
+        }
+
+        object part = m_Field.GetValue(state);
+        StateHash hash = new StateHash();
+        foreach (JsonProperty property in Contract(part).Properties.Where(p => !p.Ignored && p.Readable).OrderBy(p => p.PropertyName, StringComparer.Ordinal))
+        {
+            string name = property.PropertyName;
+            object value = property.ValueProvider.GetValue(part);
+            hash.Add(name);
+            if (KeyedMembers.Contains(name) && value is IList { Count: > 0 } list)
+            {
+                hash.Add(list.Count);
+                foreach (object item in list)
+                {
+                    if (SliceOf(StateJson.IdOf(item) ?? "", Slices) == slice)
+                    {
+                        hash.Add(Item(name, item));
+                    }
+                }
+            }
+            else
+            {
+                JToken token = StateJson.ToToken(value);
+                FilterList(name, token);
+                hash.Add(token);
+            }
+        }
+
+        return hash.Value;
+    }
 
     public override void Apply(SettlementState state, JToken change)
     {
@@ -178,9 +466,12 @@ internal sealed class MainStoragePart : FieldPart
 /// </summary>
 internal sealed class BuildingsPart : FieldPart
 {
-    public BuildingsPart() : base(nameof(SettlementState.buildings), 1f)
+    public BuildingsPart() : base(nameof(SettlementState.buildings), 1f / 3f)
     {
     }
+
+    /// <summary>R-14: a third of the buildings read a look, three looks a second.</summary>
+    protected override int Slices => 3;
 
     public override object Before(SettlementState state) => GuestObjects.BeforeBuildings();
 
@@ -256,6 +547,9 @@ internal sealed class MapPart : StatePart
 
             m_Workers = workers;
         }
+
+        public void AddTo(StateHash hash) =>
+            hash.Add(m_Active ? 1 : 0).Add(m_Charges).Add(m_Prefab).Add((m_Marked ? 1 : 0) | (m_Available ? 2 : 0) | (m_Edge ? 4 : 0)).Add(m_Model ?? "").Add(m_Workers);
 
         public bool Equals(TreeValues other) =>
             m_Active == other.m_Active && m_Charges == other.m_Charges && m_Prefab == other.m_Prefab && m_Marked == other.m_Marked &&
@@ -390,6 +684,74 @@ internal sealed class MapPart : StatePart
         m_Trees.Clear();
     }
 
+    // ---- R-13: the map's hash, cheaply: its other members as sent (the glades by their signature, which is all a look
+    // reads of them unless it changed) and the trees by their few values ----
+
+    /// <summary>R-14: the map is checked in four slices: a quarter of its trees and of its other members each (the glades' signature with the first).</summary>
+    public override int CheckSlices => 4;
+
+    private static readonly string[] CheckedMembers = Members.Where(m => m != "naturalResources" && m != "glades").OrderBy(m => m, StringComparer.Ordinal).ToArray();
+
+    private static bool TreeInSlice(Vector2Int field, int slice) => ((field.x * 7919 + field.y) & int.MaxValue) % 4 == slice;
+
+    /// <summary>The trees of a slice, in no order: each tree's own hash, summed.</summary>
+    private static ulong TreesSum(IEnumerable<KeyValuePair<Vector2Int, TreeValues>> trees, int slice)
+    {
+        ulong sum = 0;
+        int count = 0;
+        foreach (KeyValuePair<Vector2Int, TreeValues> tree in trees)
+        {
+            if (TreeInSlice(tree.Key, slice))
+            {
+                StateHash one = new StateHash().Add(tree.Key.x).Add(tree.Key.y);
+                tree.Value.AddTo(one);
+                sum += one.Raw;
+                count++;
+            }
+        }
+
+        return sum + (ulong)count;
+    }
+
+    public override string SentHash(int slice)
+    {
+        if (m_SentOthers == null)
+        {
+            return null;
+        }
+
+        StateHash hash = new StateHash();
+        for (int i = slice; i < CheckedMembers.Length; i += 4)
+        {
+            hash.Add(CheckedMembers[i]).Add(m_SentOthers[CheckedMembers[i]]);
+        }
+
+        if (slice == 0)
+        {
+            hash.Add(m_GladesSignature ?? "");
+        }
+
+        return hash.Add(TreesSum(m_Trees, slice).ToString("x16")).Value;
+    }
+
+    public override string GuestHash(SettlementState state, int slice)
+    {
+        StateHash hash = new StateHash();
+        for (int i = slice; i < CheckedMembers.Length; i += 4)
+        {
+            FieldInfo field = Fields.First(f => f.Name == CheckedMembers[i]);
+            hash.Add(field.Name).Add(StateJson.ToToken(field.GetValue(state.world)));
+        }
+
+        if (slice == 0)
+        {
+            hash.Add(GladesSignature(state.world.glades));
+        }
+
+        IEnumerable<KeyValuePair<Vector2Int, TreeValues>> trees = state.world.naturalResources.Select(t => new KeyValuePair<Vector2Int, TreeValues>(t.Key, new TreeValues(t.Value)));
+        return hash.Add(TreesSum(trees, slice).ToString("x16")).Value;
+    }
+
     public override void Apply(SettlementState state, JToken change)
     {
         JObject node = (JObject)change;
@@ -428,27 +790,24 @@ internal sealed class ActorsPart : FieldPart
 {
     private static readonly string[] OwnFields = { "position", "rotation" };
 
-    public ActorsPart() : base(nameof(SettlementState.actors), 1f)
+    public ActorsPart() : base(nameof(SettlementState.actors), 1f / 3f)
     {
     }
 
-    protected override JToken Filter(JToken token)
+    /// <summary>R-14: a third of the villagers read a look, three looks a second.</summary>
+    protected override int Slices => 3;
+
+    private static readonly HashSet<string> ActorLists = new() { "villagers", "automatons", "npcs" };
+
+    protected override void FilterItem(string member, JObject item)
     {
-        foreach (string list in new[] { "villagers", "automatons", "npcs" })
+        if (ActorLists.Contains(member))
         {
-            if (token[list] is JArray actors)
+            foreach (string own in OwnFields)
             {
-                foreach (JObject actor in actors.OfType<JObject>())
-                {
-                    foreach (string own in OwnFields)
-                    {
-                        actor.Remove(own);
-                    }
-                }
+                item.Remove(own);
             }
         }
-
-        return token;
     }
 
     public override object Before(SettlementState state) => GuestObjects.BeforeActors();
@@ -487,6 +846,155 @@ internal sealed class TradePart : FieldPart
         else
         {
             ViewEvents.Raise(trade.traderDeparturedSubject, visit);
+        }
+    }
+}
+
+/// <summary>
+/// R-13: a hash of a part's JSON that two games agree on when their parts are equal: object members (a dictionary's keys)
+/// in the order of their names, numbers rounded to 3 decimals (as the fingerprints), FNV-1a over what remains. Not for
+/// security: only to notice that two games differ.
+/// </summary>
+internal sealed class StateHash
+{
+    private ulong m_Hash = 14695981039346656037UL;
+
+    public string Value => m_Hash.ToString("x16");
+
+    public ulong Raw => m_Hash;
+
+    /// <summary>A key's FNV-1a, the same on every game (unlike <see cref="string.GetHashCode"/>).</summary>
+    public static ulong Fnv(string key) => new StateHash().Add(key ?? "").Raw;
+
+    public static string Of(JToken token) => new StateHash().Add(token).Value;
+
+    private void Byte(byte b)
+    {
+        m_Hash ^= b;
+        m_Hash *= 1099511628211UL;
+    }
+
+    public StateHash Add(int value)
+    {
+        for (int i = 0; i < 4; i++)
+        {
+            Byte((byte)(value >> (i * 8)));
+        }
+
+        return this;
+    }
+
+    public StateHash Add(string text)
+    {
+        Add(text.Length);
+        foreach (char c in text)
+        {
+            Byte((byte)c);
+            Byte((byte)(c >> 8));
+        }
+
+        return this;
+    }
+
+    private void Long(long value)
+    {
+        for (int i = 0; i < 8; i++)
+        {
+            Byte((byte)(value >> (i * 8)));
+        }
+    }
+
+    private static readonly Comparison<JProperty> ByName = (a, b) => string.CompareOrdinal(a.Name, b.Name);
+
+    /// <summary>
+    /// A JSON value hashed without turning it into text: members in the order of their names, a number by its value
+    /// (a float rounded to 3 decimals, by its bits), a string by its characters.
+    /// </summary>
+    public StateHash Add(JToken token)
+    {
+        switch (token)
+        {
+            case null:
+                Byte(0);
+                return this;
+            case JObject obj:
+                Byte((byte)'{');
+                if (obj.Count > 1)
+                {
+                    JProperty[] properties = new JProperty[obj.Count];
+                    int i = 0;
+                    foreach (JProperty property in obj.Properties())
+                    {
+                        properties[i++] = property;
+                    }
+
+                    Array.Sort(properties, ByName);
+                    foreach (JProperty property in properties)
+                    {
+                        Add(property.Name).Add(property.Value);
+                    }
+                }
+                else
+                {
+                    foreach (JProperty property in obj.Properties())
+                    {
+                        Add(property.Name).Add(property.Value);
+                    }
+                }
+
+                Byte((byte)'}');
+                return this;
+            case JArray array:
+                Byte((byte)'[');
+                Add(array.Count);
+                foreach (JToken item in array)
+                {
+                    Add(item);
+                }
+
+                Byte((byte)']');
+                return this;
+            case JValue value:
+                switch (value.Type)
+                {
+                    case JTokenType.Float:
+                        double rounded = Math.Round(Convert.ToDouble(value.Value, System.Globalization.CultureInfo.InvariantCulture), 3);
+                        Byte((byte)'f');
+                        Long(BitConverter.DoubleToInt64Bits(rounded == 0d ? 0d : rounded));
+                        return this;
+                    case JTokenType.Integer:
+                        Byte((byte)'i');
+                        if (value.Value is ulong large)
+                        {
+                            Long(unchecked((long)large));
+                        }
+                        else if (value.Value is IConvertible convertible)
+                        {
+                            Long(convertible.ToInt64(System.Globalization.CultureInfo.InvariantCulture));
+                        }
+                        else
+                        {
+                            Add(value.ToString(Newtonsoft.Json.Formatting.None));
+                        }
+
+                        return this;
+                    case JTokenType.Boolean:
+                        Byte((bool)value.Value ? (byte)'t' : (byte)'n');
+                        return this;
+                    case JTokenType.Null:
+                    case JTokenType.Undefined:
+                        Byte(0);
+                        return this;
+                    case JTokenType.String:
+                        Byte((byte)'s');
+                        return Add((string)value.Value ?? "");
+                    default:
+                        Byte((byte)'v');
+                        return Add(value.ToString(Newtonsoft.Json.Formatting.None));
+                }
+
+            default:
+                return Add(token.ToString(Newtonsoft.Json.Formatting.None));
         }
     }
 }

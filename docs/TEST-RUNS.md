@@ -2,6 +2,45 @@
 
 What has been seen working in the running game, newest first. Two copies on one machine through the ATS_MCP harness unless a run says otherwise (`CLAUDE.md`, Testing a change).
 
+## 2026-11-30: news and alerts, checks, size and speed (R-12, R-13, R-14)
+
+Game 1.11.5R, mod 0.1.0, Direct transport, port 7790. Host instance 2 on `MCP Test Tutorial` continuing its saved settlement (Royal Woodlands, year 3 Storm), guest instance 3 on `MCP Test 2`, joined at the host's menu, the hold kept until the guest was in. Five runs; both copies in the background at about 4 frames a second throughout (the desktop locked), so a frame's numbers below are of such frames.
+
+Seen:
+
+- **News (R-12).** A villager made to leave and one killed on the host (the game's console): the guest's news showed "A Beaver (Woodcutter) left!" (cause: low Resolve, pointing at the woodcutters' camp) and "A Human (Builder) died!" (cause: Command), as the host's; screenshots of both alerts lists the same items. Over the runs 2, 8 and 11 items reached the guest, none lost or dropped.
+- **Alerts (R-12).** The guest's alerts are its own monitors' over the host's state: "Choose a blueprint", "Choose a cornerstone", "Newcomers are waiting" on both (in another order on the guest: equal alerts are listed in the order each game's monitors added them).
+- **An order's completion and the Storm's start (R-12's check).** The game posts no news for either (the host's news log has none): it shows them through views. The guest heard both as the host's views did (the harness's event log on both: the order picked and completed, the reputation, the blueprint to pick, "Season: Storm"), in the same order.
+- **Checks (R-13).** In the first run 96 checks passed and none failed before anything was touched. Five parts were then changed by hand on the guest (`test_state_damage`: reputation, a good's amount, hostility points, a perk removed, a building put to sleep): **all five put right within 12 s** (5 repairs counted, one per part), no loading screen, then all 30 parts equal. Done again on the sliced checks of the last builds (buildings, effects and goods; then all five): put right each time.
+- **A real difference found.** In ten minutes at 3x, 1,697 checks passed and one difference of the map was found and put right (not made by hand; what differed is not known: the check sends the part whole without saying).
+- **A larger settlement (R-14).** The settlement grown on the host by the game's console: 60 villagers spawned (61 to 63 over the runs), 20 buildings placed (two Lumber Mills, two more woodcutters' camps, sixteen shelters), the workplaces staffed: 25 buildings and 5 automatons. Run at 3x for ten minutes, twice: before the tuning and after it. Autosaved by the host, so the later runs started from it.
+
+| Ten minutes at 3x, 61 to 63 villagers | before | after |
+|---|---|---|
+| Host sends | 10 to 13.7 KB/s | 8.9 to 13.6 KB/s |
+| Host's sync time | 15 to 26 ms a second | 16 to 24 ms a second |
+| Host's worst sync frame (most minutes) | 16 to 19 ms | 6 to 10 ms |
+| A look at the villagers / the buildings | 5.4 / 3.5 ms | 3.0 / 1.5 ms (a third each) |
+| Guest's sync time | 4 to 10 ms a second | 2 to 10 ms a second |
+| Guest's worst sync frame (most minutes) | 10 to 15 ms | 4 to 9 ms; 2 to 10 ms on the last build |
+| Guest's check of the trends, villagers, map | 8.5, 9.3, 6 ms (as measured after the first slicing) | 4.3, 2.6, 1.1 ms (the last build) |
+
+- **Paused after each run: all 30 parts equal.** No warning or error from this mod in the host's log; on the guest one, in the fourth run (below), none in the last.
+- The last two runs stopped 53 game seconds in at the same autopause of the host's both times, so they ran mostly paused: they checked the last builds' checks, repairs and costs, not ten more minutes at 3x.
+
+Found and fixed on the way:
+
+- **Frames that did everything.** Parts of the same interval were looked at in the same frame: one frame in a second carried all the host's looks. The looks now stop after 3 ms a frame (1,273 to 2,571 looks waited a frame in ten minutes) and start staggered.
+- **The two large parts read whole each look**, and a check that hashed a large part whole on the guest: now read and checked a slice at a time, and the hash takes no text of the values. See `docs/SETTLEMENT-SYNC.md`, Size and speed.
+- **A fingerprint artefact**: once `actors` differed at the start with equal values: the comparer wrote a rotation's computed `normalized` on one game and left it out on the other (the last bit of a float decides). Fingerprints now leave vectors' computed members out.
+- **An automaton's tasks** could not be restored once on the guest (its task named a camp's production the buildings part had not brought yet: the two parts now come in different slices). A restore that fails is now tried again at the next write of the actors, and only a second failure is a warning. In the last run the race came twice and both retries restored the brains (`brainsRetried` 2, no failure, no warning in either log).
+
+Not checked:
+
+- A real frame rate: both copies ran in the background at about 4 frames a second, so how a frame of a 60-frame game is affected is inferred, not seen. Single frames of 40 to 66 ms still came every few minutes on both, with single looks of tiny parts at 40 to 50 ms in them: garbage collections (the JSON allocates).
+- A settlement of a hundred villagers or more, a late one with its glades opened; the bytes over the internet.
+- News in another language than the host's: the texts come in the host's.
+
 ## 2026-11-30: panels, effects, orders, blueprints, newcomers (R-09, R-10, R-11)
 
 Game 1.11.5R, mod 0.1.0, Direct transport, port 7790. Host instance 2 on `MCP Test Tutorial` continuing its saved settlement (Royal Woodlands, year 3 Clearance, 5 villagers; 3 blueprints, a cornerstone pick and newcomers waiting, 8 order slots to pick), guest instance 3 on `MCP Test 2`, joined at the host's menu, the hold kept until the guest was in. The host acted through the harness and the game's console (`test_command`). Three runs from the same save; the first found the faults below, the second and third ran on the fixed builds.

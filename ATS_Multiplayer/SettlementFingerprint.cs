@@ -157,6 +157,8 @@ internal static class SettlementFingerprint
     /// <summary>Fields that are each game's own, left out of the hash: the real time since the settlement started.</summary>
     private static readonly string[] OwnFields = { "unscaledTime" };
 
+    private static readonly string[] VectorComputed = { "normalized", "magnitude", "sqrMagnitude", "eulerAngles" };
+
     private static readonly JsonSerializer Serializer = new JsonSerializer { ReferenceLoopHandling = ReferenceLoopHandling.Ignore };
 
     /// <summary>
@@ -179,6 +181,16 @@ internal static class SettlementFingerprint
                 foreach (string own in OwnFields)
                 {
                     obj.Remove(own);
+                }
+
+                // A Unity vector's or rotation's computed members, which the serializer writes or leaves out (as a loop)
+                // depending on the last bit of a float: the value itself is compared
+                if (obj.ContainsKey("x") && obj.ContainsKey("y"))
+                {
+                    foreach (string computed in VectorComputed)
+                    {
+                        obj.Remove(computed);
+                    }
                 }
 
                 // A dictionary's keys in order: two games add the same key to the same dictionary in different slots

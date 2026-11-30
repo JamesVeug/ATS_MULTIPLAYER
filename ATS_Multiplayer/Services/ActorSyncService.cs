@@ -143,11 +143,11 @@ internal class ActorSyncService : ANetworkService
 
         if (m_RealtimeLayer.LocalPlayerIsHost)
         {
-            HostUpdate();
+            SyncMeter.Measure("puppets", HostUpdate);
         }
         else
         {
-            GuestUpdate();
+            SyncMeter.Measure("puppets", GuestUpdate);
         }
     }
 
@@ -184,7 +184,9 @@ internal class ActorSyncService : ANetworkService
         for (int i = 0; i < motions.Count; i += PerPacket)
         {
             ActorMotionNetworkEvent motion = new ActorMotionNetworkEvent(m_NetworkDispatcher.CreatePacket(), key, now, motions.Skip(i).Take(PerPacket).ToList());
-            m_RealtimeLayer.SendUnreliablePacket(AtsPackets.ActorMotion, motion.Serialize(), guests);
+            byte[] data = motion.Serialize();
+            SyncMeter.Sent(data.Length * guests.Length);
+            m_RealtimeLayer.SendUnreliablePacket(AtsPackets.ActorMotion, data, guests);
             m_Sent++;
         }
     }
@@ -243,6 +245,7 @@ internal class ActorSyncService : ANetworkService
         }
 
         m_Received++;
+        SyncMeter.Received(ActorMotionNetworkEvent.SizeOf(motion));
         // The host's clock against this game's: the smallest gap seen is the one with the least delay in it
         float offset = Time.realtimeSinceStartup - motion.HostTime;
         m_Offset = !m_HasOffset || offset < m_Offset ? offset : Mathf.Lerp(m_Offset, offset, 0.01f);
@@ -469,6 +472,9 @@ internal readonly struct ActorMotionNetworkEvent : INetworkEvent
         HostTime = hostTime;
         Actors = actors;
     }
+
+    /// <summary>Its size on the wire, as <see cref="Serialize"/> writes it (41 bytes an actor).</summary>
+    public static int SizeOf(ActorMotionNetworkEvent motion) => 1 + Encoding.UTF8.GetByteCount(motion.SettlementKey ?? "") + 4 + 2 + 41 * (motion.Actors?.Count ?? 0);
 
     public byte[] Serialize()
     {

@@ -99,6 +99,9 @@ internal static class ControlTools
 
                 return Json(Session.Instance.State.Report(json.Value<bool?>("detail") ?? false));
             });
+        Add(addTool, "test_state_damage", "TEST AID (R-13), on a guest in the host's settlement: changes one part of this game's state by hand, as a fault would ({part}: gameObjectives, goods, hostility, effects or buildings); the checks find it within seconds and put it right with the host's part, written in place (state_sync: repairs).", false,
+            "{\"type\":\"object\",\"properties\":{\"part\":{\"type\":\"string\"}},\"required\":[\"part\"]}",
+            args => Json(new Dictionary<string, object> { ["done"] = Session.Instance.State.TestDamage(Parse(args).Value<string>("part")) }));
         Add(addTool, "clock", "R-03: this game's settlement clock (time, speed, pause, lock, the calendar) and the host's as last sent or heard, the guest's corrections and its pause and speed asked or refused, and the pauses the host's game left out in a session. {guestsMay: bool} sets the host's setting (guests may pause and change the speed). TEST AID {key: 'pause'|'unpause'|'switch'|'speed', scale}: what the player's key or button does on this game.", false,
             "{\"type\":\"object\",\"properties\":{\"guestsMay\":{\"type\":\"boolean\"},\"key\":{\"type\":\"string\"},\"scale\":{\"type\":\"number\"}}}",
             args =>

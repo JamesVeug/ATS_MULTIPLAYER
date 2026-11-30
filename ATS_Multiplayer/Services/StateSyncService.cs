@@ -47,7 +47,15 @@ internal class StateSyncService : ANetworkService
         public int LastBytes;
         public double LastMs;
         public double MaxMs;
+        public int Checks;
+        public int CheckSlice;
     }
+
+    /// <summary>
+    /// R-14: milliseconds of a frame the host's looks may take before the rest wait for the next frame (at least one look
+    /// a frame, the most overdue first), so parts due together are spread over frames instead of one frame doing them all.
+    /// </summary>
+    private const double FrameBudgetMs = 3.0;
 
     private sealed class GuestPart
     {
@@ -60,7 +68,21 @@ internal class StateSyncService : ANetworkService
         public long Bytes;
         public string LastError = "";
         public float LastRequest = -100f;
+        public int ChecksPassed;
+        public int ChecksSkipped;
+        public int Repairs;
+        public float LastRepair = -1f;
+        public double CheckMs;
     }
+
+    /// <summary>R-13: seconds of real time between two checks, each of the next part in turn.</summary>
+    private const float CheckInterval = 0.5f;
+
+    private float m_NextCheck;
+    private int m_CheckIndex;
+    private int m_Deferred;
+    private int m_Repairs;
+    private string m_LastRepair = "";
 
     private readonly Dictionary<string, HostPart> m_Host = new();
     private readonly Dictionary<string, GuestPart> m_Guest = new();
@@ -76,6 +98,8 @@ internal class StateSyncService : ANetworkService
         OnReceivedPacket<StatePartNetworkEvent>(OnStatePart);
         OnPreSendPacket<StateRequestNetworkEvent>(_ => true);
         OnReceivedPacket<StateRequestNetworkEvent>(OnStateRequest);
+        OnPreSendPacket<StateCheckNetworkEvent>(_ => true);
+        OnReceivedPacket<StateCheckNetworkEvent>(OnStateCheck);
         // A guest that has loaded the host's settlement gets every part whole (SettlementSyncService sends the report)
         OnReceivedPacket<SettlementReadyNetworkEvent>(OnSettlementReady);
     }
@@ -105,6 +129,7 @@ internal class StateSyncService : ANetworkService
     // LateUpdate, not Update: ANetworkService's own private Update sends the queued packets
     private void LateUpdate()
     {
+        SyncMeter.Frame();
         if (!m_RealtimeLayer.HasJoinedRoom)
         {
             return;
@@ -112,7 +137,7 @@ internal class StateSyncService : ANetworkService
 
         if (m_RealtimeLayer.LocalPlayerIsHost)
         {
-            HostUpdate();
+            SyncMeter.Measure("state", HostUpdate);
         }
         else
         {
@@ -126,9 +151,11 @@ internal class StateSyncService : ANetworkService
     {
         m_HostKey = key;
         m_Host.Clear();
+        int index = 0;
         foreach (StatePart part in StateParts.All)
         {
-            m_Host[part.Name] = new HostPart();
+            // R-14: their first looks a frame or two apart, so parts of the same interval do not fall due together
+            m_Host[part.Name] = new HostPart { NextLook = Time.unscaledTime + 0.03f * index++ };
             part.Reset();
         }
     }
@@ -159,15 +186,18 @@ internal class StateSyncService : ANetworkService
 
         SettlementState state = State();
         float now = Time.unscaledTime;
-        foreach (StatePart part in StateParts.All)
+        System.Diagnostics.Stopwatch frame = System.Diagnostics.Stopwatch.StartNew();
+        // The most overdue first; the rest of the due parts wait for the next frame once the budget is spent
+        foreach (StatePart part in StateParts.All.Where(p => now >= m_Host[p.Name].NextLook).OrderBy(p => m_Host[p.Name].NextLook).ToList())
         {
             HostPart host = m_Host[part.Name];
-            if (now < host.NextLook)
+            if (frame.Elapsed.TotalMilliseconds > FrameBudgetMs)
             {
-                continue;
+                m_Deferred++;
+                break;
             }
 
-            host.NextLook = now + part.Interval;
+            host.NextLook = Mathf.Max(host.NextLook + part.Interval, now + part.Interval * 0.5f);
             System.Diagnostics.Stopwatch watch = System.Diagnostics.Stopwatch.StartNew();
             JToken change;
             int baseVersion;
@@ -206,7 +236,55 @@ internal class StateSyncService : ANetworkService
             byte[] data = new StatePartNetworkEvent(m_NetworkDispatcher.CreatePacket(), key, part.Name, baseVersion, host.Version, change).Serialize();
             host.Bytes += data.Length;
             host.LastBytes = data.Length;
+            SyncMeter.Sent(data.Length * guests.Length);
             m_RealtimeLayer.SendCustomPacket(AtsPackets.StatePart, data, guests);
+        }
+
+        if (now >= m_NextCheck)
+        {
+            m_NextCheck = now + CheckInterval;
+            SendCheck(key, guests);
+        }
+    }
+
+    /// <summary>
+    /// R-13: the hash of the next part in turn as last sent, at its version: a guest at that version that holds anything
+    /// else asks for the part whole. Sent after the part's own change of this frame, on the same reliable channel, so a
+    /// guest has the version it names unless a change was lost or refused.
+    /// </summary>
+    private void SendCheck(string key, int[] guests)
+    {
+        for (int tries = 0; tries < StateParts.All.Length; tries++)
+        {
+            StatePart part = StateParts.All[m_CheckIndex++ % StateParts.All.Length];
+            HostPart host = m_Host[part.Name];
+            if (host.Version <= 0 || host.SendWhole)
+            {
+                continue;
+            }
+
+            string hash;
+            int slice = host.CheckSlice++ % part.CheckSlices;
+            try
+            {
+                hash = part.SentHash(slice);
+            }
+            catch (Exception e)
+            {
+                LogError($"Could not hash state part {part.Name}: {e}");
+                continue;
+            }
+
+            if (hash == null)
+            {
+                continue;
+            }
+
+            host.Checks++;
+            byte[] data = new StateCheckNetworkEvent(m_NetworkDispatcher.CreatePacket(), key, part.Name, host.Version, slice, hash).Serialize();
+            SyncMeter.Sent(data.Length * guests.Length);
+            m_RealtimeLayer.SendCustomPacket(AtsPackets.StateCheck, data, guests);
+            return;
         }
     }
 
@@ -316,6 +394,12 @@ internal class StateSyncService : ANetworkService
             return;
         }
 
+        SyncMeter.Received(changed.Size);
+        SyncMeter.Measure("state", () => WriteStatePart(changed));
+    }
+
+    private void WriteStatePart(StatePartNetworkEvent changed)
+    {
         StatePart part = StateParts.Find(changed.Part);
         if (part == null || changed.SettlementKey != m_GuestKey || !ShowsHostSettlement(changed.SettlementKey))
         {
@@ -383,6 +467,107 @@ internal class StateSyncService : ANetworkService
         }
     }
 
+    /// <summary>
+    /// R-13, a guest: the host's hash of a part at a version. At that version, this game's own part is hashed the same way;
+    /// when it differs, the part is asked for whole and written in place over this game's (never a reload), and counted.
+    /// </summary>
+    private void OnStateCheck(StateCheckNetworkEvent check)
+    {
+        if (!m_RealtimeLayer.LocalPlayerIsHost)
+        {
+            SyncMeter.Measure("checks", () => Check(check));
+        }
+    }
+
+    private void Check(StateCheckNetworkEvent check)
+    {
+        if (check.SettlementKey != m_GuestKey || !ShowsHostSettlement(check.SettlementKey))
+        {
+            return;
+        }
+
+        StatePart part = StateParts.Find(check.Part);
+        if (part == null || !m_Guest.TryGetValue(part.Name, out GuestPart guest))
+        {
+            return;
+        }
+
+        if (guest.Version != check.Version)
+        {
+            guest.ChecksSkipped++;
+            return;
+        }
+
+        string hash;
+        System.Diagnostics.Stopwatch watch = System.Diagnostics.Stopwatch.StartNew();
+        try
+        {
+            hash = part.GuestHash(State(), check.Slice);
+        }
+        catch (Exception e)
+        {
+            LogError($"Could not hash state part {part.Name}: {e}");
+            return;
+        }
+        finally
+        {
+            guest.CheckMs = watch.Elapsed.TotalMilliseconds;
+        }
+
+        if (hash == check.Hash)
+        {
+            guest.ChecksPassed++;
+            return;
+        }
+
+        guest.Repairs++;
+        guest.LastRepair = Time.unscaledTime;
+        m_Repairs++;
+        m_LastRepair = $"{part.Name} at version {check.Version} (slice {check.Slice})";
+        Plugin.Log.LogInfo($"State part {part.Name} differs from the host's at version {check.Version}: asking for it whole.");
+        if (Time.unscaledTime - guest.LastRequest > 1f)
+        {
+            Request(new List<string> { part.Name });
+        }
+    }
+
+    /// <summary>
+    /// TEST AID (R-13), a guest: a part of this game's settlement changed by hand, as a fault would change it, for the
+    /// checks to find and put right.
+    /// </summary>
+    public string TestDamage(string partName)
+    {
+        if (m_RealtimeLayer.LocalPlayerIsHost || m_GuestKey.Length == 0)
+        {
+            throw new InvalidOperationException("only a guest in the host's settlement");
+        }
+
+        SettlementState state = State();
+        switch (partName)
+        {
+            case "gameObjectives":
+                state.gameObjectives.reputation += 0.5f;
+                return $"reputation now {state.gameObjectives.reputation}";
+            case "goods":
+                string good = state.goods.goods.goods.Keys.FirstOrDefault() ?? throw new InvalidOperationException("the main storage holds nothing");
+                state.goods.goods.goods[good] += 7;
+                return $"{good} now {state.goods.goods.goods[good]}";
+            case "hostility":
+                state.hostility.points += 10;
+                return $"hostility points now {state.hostility.points}";
+            case "effects":
+                string perk = state.effects.perks.Keys.FirstOrDefault() ?? throw new InvalidOperationException("no perks");
+                state.effects.perks.Remove(perk);
+                return $"perk {perk} removed";
+            case "buildings":
+                Eremite.Buildings.BuildingState building = GuestObjects.BuildingStates(state).Values.FirstOrDefault(b => b.finished) ?? throw new InvalidOperationException("no building");
+                building.isSleeping = !building.isSleeping;
+                return $"building {building.id} asleep now {building.isSleeping}";
+            default:
+                throw new ArgumentException("give {part}: gameObjectives, goods, hostility, effects or buildings");
+        }
+    }
+
     public Dictionary<string, object> Report(bool detail)
     {
         Dictionary<string, object> report = new Dictionary<string, object>
@@ -390,6 +575,7 @@ internal class StateSyncService : ANetworkService
             ["settlement"] = m_RealtimeLayer.HasJoinedRoom && m_RealtimeLayer.LocalPlayerIsHost ? m_HostKey : m_GuestKey,
             ["dropped"] = m_Dropped,
             ["requestsReceived"] = m_RequestsReceived,
+            ["looksDeferred"] = m_Deferred,
             ["host"] = m_Host.ToDictionary(p => p.Key, p => (object)new Dictionary<string, object>
             {
                 ["version"] = p.Value.Version,
@@ -399,6 +585,7 @@ internal class StateSyncService : ANetworkService
                 ["lastBytes"] = p.Value.LastBytes,
                 ["lastMs"] = Math.Round(p.Value.LastMs, 2),
                 ["maxMs"] = Math.Round(p.Value.MaxMs, 2),
+                ["checks"] = p.Value.Checks,
             }),
             ["guest"] = m_Guest.ToDictionary(p => p.Key, p => (object)new Dictionary<string, object>
             {
@@ -410,7 +597,16 @@ internal class StateSyncService : ANetworkService
                 ["hookFailed"] = p.Value.HookFailed,
                 ["bytes"] = p.Value.Bytes,
                 ["lastError"] = p.Value.LastError,
+                ["checksPassed"] = p.Value.ChecksPassed,
+                ["checksSkipped"] = p.Value.ChecksSkipped,
+                ["repairs"] = p.Value.Repairs,
+                ["lastRepairSecondsAgo"] = p.Value.LastRepair < 0 ? null : Math.Round(Time.unscaledTime - p.Value.LastRepair, 1),
+                ["checkMs"] = Math.Round(p.Value.CheckMs, 2),
             }),
+            ["repairs"] = m_Repairs,
+            ["lastRepair"] = m_LastRepair,
+            ["news"] = Session.Instance.News?.Report(),
+            ["meter"] = SyncMeter.Report(),
             ["objects"] = GuestObjects.Report(),
             ["mapMembersMs"] = (StateParts.Find("world") as MapPart)?.MemberMs,
             ["puppets"] = Session.Instance.Actors.Report(),
@@ -538,6 +734,54 @@ internal readonly struct StateRequestNetworkEvent : INetworkEvent
         {
             writer.Write(SettlementKey ?? "");
             writer.Write(Parts ?? "");
+        }
+
+        return stream.ToArray();
+    }
+}
+
+/// <summary>R-13: the host's hash of one part as it sent it at a version (host to guests). Not sequenced.</summary>
+internal readonly struct StateCheckNetworkEvent : INetworkEvent
+{
+    public PacketCodes PacketCode => AtsPackets.StateCheck;
+
+    public readonly Packet Packet;
+    public readonly string SettlementKey;
+    public readonly string Part;
+    public readonly int Version;
+    public readonly int Slice;
+    public readonly string Hash;
+
+    public StateCheckNetworkEvent(Packet packet, BinaryReader reader)
+    {
+        Packet = packet;
+        SettlementKey = reader.ReadString();
+        Part = reader.ReadString();
+        Version = reader.ReadInt32();
+        Slice = reader.ReadInt32();
+        Hash = reader.ReadString();
+    }
+
+    public StateCheckNetworkEvent(Packet packet, string settlementKey, string part, int version, int slice, string hash)
+    {
+        Packet = packet;
+        SettlementKey = settlementKey ?? "";
+        Part = part ?? "";
+        Version = version;
+        Slice = slice;
+        Hash = hash ?? "";
+    }
+
+    public byte[] Serialize()
+    {
+        using MemoryStream stream = new MemoryStream();
+        using (BinaryWriter writer = new BinaryWriter(stream, Encoding.UTF8, true))
+        {
+            writer.Write(SettlementKey);
+            writer.Write(Part);
+            writer.Write(Version);
+            writer.Write(Slice);
+            writer.Write(Hash);
         }
 
         return stream.ToArray();

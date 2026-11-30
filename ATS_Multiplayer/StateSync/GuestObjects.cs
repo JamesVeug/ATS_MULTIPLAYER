@@ -593,6 +593,39 @@ internal static class GuestObjects
 
     public static int BrainsRefreshed { get; private set; }
 
+    /// <summary>
+    /// Actors whose brain could not be restored at the last try: tried again at the next write of the actors even
+    /// without a new task. Their task can name what another part has not brought yet (a camp's production for the
+    /// worker, which comes with the buildings).
+    /// </summary>
+    private static readonly HashSet<int> s_RetryBrains = new();
+
+    public static int BrainsRetried { get; private set; }
+
+    private static void TryRefreshBrain(Actor actor, string what)
+    {
+        bool retry = s_RetryBrains.Remove(actor.Id);
+        try
+        {
+            RefreshBrain(actor);
+            if (retry)
+            {
+                BrainsRetried++;
+            }
+        }
+        catch (Exception e)
+        {
+            if (retry)
+            {
+                Fail($"restore the tasks of {what} {actor.Id}", e);
+                return;
+            }
+
+            s_RetryBrains.Add(actor.Id);
+            Plugin.Log.LogInfo($"The tasks of {what} {actor.Id} could not be restored yet ({e.GetType().Name}): trying again with the next change.");
+        }
+    }
+
     /// <summary>Each automaton's task stack as its brain shows it, before the actors part is written.</summary>
     private static Dictionary<int, string> s_AutomatonTasks = new();
 
@@ -716,16 +749,9 @@ internal static class GuestObjects
                 villager.view.ShowDying(true, null);
             }
 
-            if (villagerState.isAlive && was.Tasks != TasksOf(villagerState))
+            if (villagerState.isAlive && (was.Tasks != TasksOf(villagerState) || s_RetryBrains.Contains(villager.Id)))
             {
-                try
-                {
-                    RefreshBrain(villager);
-                }
-                catch (Exception e)
-                {
-                    Fail($"restore the tasks of villager {villager.Id}", e);
-                }
+                TryRefreshBrain(villager, "villager");
             }
 
             if (was.Carried.name != villagerState.carriedGood.name || was.Carried.amount != villagerState.carriedGood.amount)
@@ -771,16 +797,9 @@ internal static class GuestObjects
         {
             // R-09: an automaton's brain restored from the host's task stack, as a villager's, so its worker slot reads its task
             if (automatons.Automatons.TryGetValue(automaton.id, out Automaton shown) && automaton.isAlive &&
-                s_AutomatonTasks.TryGetValue(automaton.id, out string tasks) && tasks != TasksOf(automaton))
+                ((s_AutomatonTasks.TryGetValue(automaton.id, out string tasks) && tasks != TasksOf(automaton)) || s_RetryBrains.Contains(automaton.id)))
             {
-                try
-                {
-                    RefreshBrain(shown);
-                }
-                catch (Exception e)
-                {
-                    Fail($"restore the tasks of automaton {automaton.id}", e);
-                }
+                TryRefreshBrain(shown, "automaton");
             }
 
             if (!automatons.Automatons.ContainsKey(automaton.id) && automaton.isAlive)
@@ -897,6 +916,8 @@ internal static class GuestObjects
         ["gladesOpened"] = GladesOpened,
         ["unlocked"] = Unlocked,
         ["brainsRefreshed"] = BrainsRefreshed,
+        ["brainsRetried"] = BrainsRetried,
+        ["brainsWaiting"] = s_RetryBrains.Count,
         ["failed"] = Failed,
         ["lastError"] = LastError,
     };

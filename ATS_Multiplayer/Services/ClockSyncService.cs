@@ -315,13 +315,12 @@ internal class ClockSyncService : ANetworkService
         }
 
         m_Refused++;
-        IGameServices services = GameController.Instance?.GameServices;
         GameState.Main?.SoundsManager?.PlayFailedSound();
         if (Time.unscaledTime - m_LastRefusalNews > 3f)
         {
             m_LastRefusalNews = Time.unscaledTime;
             const string line = "Only the host pauses and changes the speed.";
-            services?.NewsService?.PublishNews(line);
+            NewsSyncService.PublishOwn(line);
             Session.Tell(line);
         }
     }

@@ -20,6 +20,8 @@
 #   mp_compare_files <file> <file>            two such files compared (R-02: a guest against its own load)
 #   mp_clocks                                 R-03: both settlement clocks and calendars, one line each
 #   mp_parts                                  R-04: the state parts on both (host: version, changes sent; guest: version, written, failed)
+#   mp_meter                                  R-14: what the sync costs each copy over the last 10 s (bytes a second, sync ms a frame, frame ms)
+#   mp_checks                                 R-13: the guest's checks of its parts against the host's (passed, skipped, repairs) and R-12's news
 #   mp_quit                                   quit both cleanly (each player's profile stays the one the game opens next)
 
 ATS_MCP_ROOT="${ATS_MCP_ROOT:-/c/GitProjects/ATS_MCP}"
@@ -78,6 +80,19 @@ mp_parts() {
   for w in host guest; do _mp_call $w state_sync | python -c "
 import sys,json; d=json.load(sys.stdin); side=d['host'] if '$w'=='host' else d['guest']
 print('$w:', ' | '.join('%s v%s %s' % (k, v['version'], ('sent %s+%s %sB' % (v['wholes'], v['changes'], v['bytes'])) if '$w'=='host' else ('wrote %s+%s failed %s' % (v['wholes'], v['applied'], v['failed']))) for k, v in side.items()), '| objects', d['objects'], '| puppets', d['puppets'])" 2>/dev/null || echo "$w: no answer"; done
+}
+
+mp_meter() {
+  local w
+  for w in host guest; do _mp_call $w state_sync | python -c "
+import sys,json; m=json.load(sys.stdin)['meter']
+print('$w:', 'out %s B/s in %s B/s | sync %s ms/s, %s ms/frame, worst %s ms | frame %s ms, worst %s ms, %s fps | by %s' % (m['bytesOutPerSecond'], m['bytesInPerSecond'], m['syncMsPerSecond'], m['syncMsPerFrame'], m['syncMsWorstFrame'], m['frameMs'], m['frameMsWorst'], m['fps'], m['syncMsPerSecondBy']))" 2>/dev/null || echo "$w: no answer"; done
+}
+
+mp_checks() {
+  _mp_call guest state_sync | python -c "
+import sys,json; d=json.load(sys.stdin); g=d['guest']
+print('guest checks: passed', sum(v['checksPassed'] for v in g.values()), 'skipped', sum(v['checksSkipped'] for v in g.values()), '| repairs', d['repairs'], d['lastRepair'], {k: v['repairs'] for k, v in g.items() if v['repairs']}, '| slowest check', max((v['checkMs'], k) for k, v in g.items()), '| news', d['news'])" 2>/dev/null || echo "guest: no answer"
 }
 
 mp_wait() {
