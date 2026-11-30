@@ -38,6 +38,7 @@ internal class Session : MonoBehaviour
     public IRealtimeLayer Layer => m_Layer;
     public SessionSyncService Sync => m_Sync;
     public WorldSyncService World => m_World;
+    public SettlementSyncService Settlement { get; private set; }
     public RealtimeConnectionController Connection => m_Connection;
 
     public bool InRoom => m_Layer != null && m_Layer.HasJoinedRoom;
@@ -52,6 +53,7 @@ internal class Session : MonoBehaviour
         m_Layer = manager.Layer;
         m_Sync = manager.GetComponent<SessionSyncService>();
         m_World = manager.GetComponent<WorldSyncService>();
+        Settlement = manager.GetComponent<SettlementSyncService>();
         m_Connection.RoomEndedByHost += _ => Tell("The host ended the session.");
     }
 
@@ -211,8 +213,8 @@ internal class Session : MonoBehaviour
             }
 
             IPlayer host = m_Layer.GetHostPlayer();
-            Tell(m_World.HostPhase == GameState.Phase.Game
-                ? $"Joined {host?.Name}'s session. The host is in a settlement, which is not shared yet: this is their world map."
+            Tell(m_World.HostSettlement.Length > 0
+                ? $"Joined {host?.Name}'s session: this is their settlement."
                 : $"Joined {host?.Name}'s session: this is their world map.");
             return Result.Success;
         }

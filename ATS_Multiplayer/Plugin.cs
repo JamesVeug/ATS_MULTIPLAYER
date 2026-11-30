@@ -88,11 +88,16 @@ public class Plugin : BaseUnityPlugin
             new(PacketCodes.JoinRefused, Authority.OnlyHost, SequencedType.None),
             // The host's world again after a change (WorldSyncService): a joiner replays or skips it by sequence ID
             new(AtsPackets.WorldChanged, Authority.OnlyHost, SequencedType.Host),
+            // Where the host is (W-04) and a settlement's start (L-01): SettlementSyncService
+            new(AtsPackets.HostPhase, Authority.OnlyHost, SequencedType.Host),
+            new(AtsPackets.SettlementHold, Authority.OnlyHost, SequencedType.Host),
+            new(AtsPackets.SettlementReady, Authority.Everyone, SequencedType.None),
         };
         dispatcher.PacketDatabase = packets;
 
         root.AddComponent<SessionSyncService>();
         root.AddComponent<WorldSyncService>();
+        root.AddComponent<SettlementSyncService>();
         return manager;
     }
 

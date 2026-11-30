@@ -50,6 +50,7 @@ internal class SessionWindow : MonoBehaviour
     private TMP_InputField m_Address;
     private Button m_HostButton;
     private Button m_JoinButton;
+    private Button m_StartButton;
     private bool m_Open;
     private float m_NextRefresh;
     private float m_NextBuildTry;
@@ -201,12 +202,15 @@ internal class SessionWindow : MonoBehaviour
         m_WhyNot.alignment = TextAlignmentOptions.TopLeft;
 
         // In a session: the room, the players, leave
-        m_Room = Group("Room", m_Panel.transform, 92f, 200f);
+        m_Room = Group("Room", m_Panel.transform, 92f, 200f + Row);
         m_RoomLabel = Label("Players", m_Room.transform, "", 16f, Pad, 0f, inner, 150f);
         m_RoomLabel.enableWordWrapping = true;
         m_RoomLabel.alignment = TextAlignmentOptions.TopLeft;
         Button leave = MakeButton("Leave", m_Room.transform, "Leave the session", Pad, 156f, inner, Row - 6f, () => Session.Instance.Leave().Forget());
         m_LeaveLabel = leave.GetComponentInChildren<TMP_Text>();
+
+        // L-01: the host's settlement waits for the guests to load it; the host may start without them
+        m_StartButton = MakeButton("Start", m_Room.transform, "Start without waiting", Pad, 156f + Row, inner, Row - 6f, () => Session.Instance.Settlement.StartNow());
 
         m_Notice = Label("Notice", m_Panel.transform, "", 15f, Pad, 0f, inner, 60f);
         m_Notice.enableWordWrapping = true;
@@ -346,9 +350,9 @@ internal class SessionWindow : MonoBehaviour
         m_Panel.SetActive(m_Open && phase != GameState.Phase.Loading && phase != GameState.Phase.Starting);
 
         List<IPlayer> players = session.Players();
-        m_StripLabel.text = inRoom
-            ? "Multiplayer: " + string.Join(", ", players.Select(p => p.Name + (p.IsHost ? " (host)" : "")))
-            : $"Multiplayer ({Configs.WindowKey})";
+        m_StripLabel.text = !inRoom ? $"Multiplayer ({Configs.WindowKey})"
+            : StripLine(session) is { } line ? "Multiplayer: " + line
+            : "Multiplayer: " + string.Join(", ", players.Select(p => p.Name + (p.IsHost ? " (host)" : "")));
 
         bool fresh = session.Notice.Length > 0 && Time.realtimeSinceStartup - session.NoticeAt < NoticeSeconds;
         m_Toast.SetActive(!m_Open && fresh && m_Strip.activeSelf);
@@ -367,7 +371,9 @@ internal class SessionWindow : MonoBehaviour
             m_RoomLabel.text = (session.IsHost ? "Your address for the others: " : "Session: ") + session.RoomName + "\n" +
                                string.Join("\n", players.Select(p => "   " + p.Name + (p.IsHost ? "  (host)" : "") + (p.IsLocal ? "  (you)" : "")));
             m_LeaveLabel.text = session.IsHost ? "Close the session" : "Leave the session";
-            bottom = 92f + 200f;
+            bool canStart = session.IsHost && session.Settlement.Held;
+            m_StartButton.gameObject.SetActive(canStart);
+            bottom = 92f + 200f + (canStart ? Row : 0f);
         }
         else
         {
@@ -395,16 +401,67 @@ internal class SessionWindow : MonoBehaviour
             };
         }
 
+        SettlementSyncService settlement = session.Settlement;
         if (session.IsHost)
         {
-            return "You host this session: the others see your world map.";
+            if (settlement.Held)
+            {
+                return $"Your settlement waits for {Names(settlement.WaitingFor)} to load it. Start without waiting if you like.";
+            }
+
+            return GameState.Current == GameState.Phase.Game
+                ? "You host this session: the others are in your settlement."
+                : "You host this session: the others see your world map.";
         }
 
         if (session.IsGuest)
         {
-            return "You are a guest: this is the host's world map, and only the host can act on it.";
+            if (session.World.Loading)
+            {
+                return session.World.HostSettlement.Length > 0 ? "Loading the host's settlement…" : "Loading the host's world map…";
+            }
+
+            return settlement.HostPhase switch
+            {
+                GameState.Phase.Menu => "The host is in the main menu: you wait here on their world map.",
+                GameState.Phase.Loading => "The host is loading.",
+                GameState.Phase.Game when GameState.Current == GameState.Phase.Game => settlement.Held
+                    ? $"This is the host's settlement. It waits for {Names(settlement.WaitingFor)} to load it."
+                    : "This is the host's settlement; only the host acts on it for now.",
+                GameState.Phase.Game => "The host is in a settlement.",
+                _ => "You are a guest: this is the host's world map, and only the host can act on it.",
+            };
         }
 
         return "Not in a session.";
+    }
+
+    /// <summary>W-04, L-01: the strip says where the host is when that is news (null: the players' names).</summary>
+    private static string StripLine(Session session)
+    {
+        SettlementSyncService settlement = session.Settlement;
+        if (session.IsHost)
+        {
+            return settlement.Held ? $"waiting for {Names(settlement.WaitingFor)}" : null;
+        }
+
+        if (session.World.Loading)
+        {
+            return "loading the host's world";
+        }
+
+        return settlement.HostPhase switch
+        {
+            GameState.Phase.Menu => "host in the main menu",
+            GameState.Phase.Loading => "host loading",
+            GameState.Phase.Game when settlement.Held => $"waiting for {Names(settlement.WaitingFor)}",
+            _ => null,
+        };
+    }
+
+    private static string Names(IEnumerable<string> names)
+    {
+        List<string> list = names.ToList();
+        return list.Count == 0 ? "the others" : list.Count == 1 ? list[0] : string.Join(", ", list.Take(list.Count - 1)) + " and " + list[list.Count - 1];
     }
 }

@@ -15,6 +15,7 @@
 #   mp_wait host|guest <text> [seconds]       poll the status line until it contains <text>
 #   mp_shot host|guest                        a screenshot's path
 #   mp_harness host|guest <tool> ['<json>']   any ATS_MCP tool on that copy
+#   mp_compare                                R-01: the host's and the guest's settlements, part by part (exit 0 when equal)
 #   mp_quit                                   quit both cleanly (each player's profile stays the one the game opens next)
 
 ATS_MCP_ROOT="${ATS_MCP_ROOT:-/c/GitProjects/ATS_MCP}"
@@ -40,11 +41,20 @@ mp_guest() { _mp_call guest "$@"; }
 mp_line() {
   _mp_call "$1" status | python -c "
 import sys,json
-d=json.load(sys.stdin); w=d.get('world') or {}
+d=json.load(sys.stdin); w=d.get('world') or {}; s=d.get('settlement') or {}
 print('$1:', d['phase'], '| profile', d['profile'], '| room', d['room'], '| host' if d['isHost'] else '| guest' if d['inRoom'] else '| alone',
       '| sync', d['sync']['phase'], '| loaded', d['worldSync']['worldsLoaded'], 'sent', d['worldSync']['worldsSent'],
       '| players', [p['name'] for p in d['players']], '| world', w.get('hash'), 'level', w.get('level'), 'year', w.get('year'),
-      '| last', d['lastOperation'], d['lastResult'], '| notice:', d['notice'])"
+      '| settlement', s.get('settlement'), 'host', s.get('hostPhase'), 'held' if s.get('held') else '', 'clock held' if s.get('clockHeldHere') else '',
+      '| last', d['lastOperation'], d['lastResult'], '| notice:', d['notice'])" 2>/dev/null || echo "$1: no answer"
+}
+
+mp_compare() {
+  local dir; dir="$(mktemp -d)"
+  _mp_call host settlement '{"detail": true}' > "$dir/host.json"
+  _mp_call guest settlement '{"detail": true}' > "$dir/guest.json"
+  python "$MP_ROOT/scripts/compare_settlements.py" "$dir/host.json" "$dir/guest.json"
+  local code=$?; rm -rf "$dir"; return $code
 }
 
 mp_wait() {
@@ -75,7 +85,7 @@ mp_start() {
   (unset ATS_CONTROL_PORT
    mp_quit >/dev/null 2>&1
    dotnet build "$MP_ROOT/ATS_Multiplayer/ATS_Multiplayer.csproj" -c Release -p:DeployToGame=true 2>&1 | grep -E " error |Build succeeded"
-   "$ATS_MCP_ROOT/scripts/mcp.sh" game_quickstart "{\"instance\": 2, \"only_plugins\": $MP_PLUGINS, \"profile\": \"$host\", \"timeout\": 400}" | grep -E "^phase|isError|did not"
+   "$ATS_MCP_ROOT/scripts/mcp.sh" game_quickstart "{\"instance\": 2, \"only_plugins\": $MP_PLUGINS, \"profile\": \"$host\", \"stay_in_menu\": ${MP_HOST_MENU:-false}, \"timeout\": 400}" | grep -E "^phase|isError|did not"
    "$ATS_MCP_ROOT/scripts/mcp.sh" game_quickstart "{\"instance\": 3, \"only_plugins\": ${MP_GUEST_PLUGINS:-$MP_PLUGINS}, \"profile\": \"$guest\", \"stay_in_menu\": true, \"timeout\": 400}" | grep -E "^phase|isError|did not")
   local port="${MP_PORT:-7777}"
   mp_host configure "{\"name\":\"Host\",\"port\":$port,\"playerId\":\"host-0001\"}" >/dev/null

@@ -106,7 +106,8 @@ internal static class SessionProfile_Patches
     [HarmonyPrefix]
     private static bool NoSettlementFromAGuest(ref UniTask __result)
     {
-        if (!SessionProfile.Active)
+        // L-01: this mod loading the host's settlement
+        if (!SessionProfile.Active || ATS_Multiplayer.Services.WorldSyncService.LoadingHostSettlement)
         {
             return true;
         }

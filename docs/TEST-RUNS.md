@@ -2,6 +2,24 @@
 
 What has been seen working in the running game, newest first. Two copies on one machine through the ATS_MCP harness unless a run says otherwise (`CLAUDE.md`, Testing a change).
 
+## 2026-11-30: into the host's settlement (W-04, L-01, R-01)
+
+Game 1.11.5R, mod 0.1.0, Direct transport, port 7790. Host instance 2 on `MCP Test Tutorial`, guest instance 3 on `MCP Test 2`, joined with `join` (the buttons were seen in the runs before).
+
+Seen:
+
+- **A new settlement.** The host embarked from its world map (`world_embark`, Royal Woodlands, Forest Map 02, field -2,2). Once its settlement was up, it sent its world with the settlement's state (4,270,040 bytes, 403,926 deflated); the guest went to the main menu, changed to the session profile and loaded it the way the game's Continue loads a saved one, and stood in the same settlement. Its fingerprints (before the rounding below) differed only in two parts: each villager's rotation in its last float digits, and `engine.unscaledTime`. In that run the hold's and the host's phase packets were not sent (the new service's `Update` hid the framework's, which sends the queue): fixed.
+- **The host leaves, the guest follows.** The host's Save and Quit to the main menu: the guest left the settlement for the main menu and loaded the host's world map. Its strip said the host was in the main menu, and its notice "The host is in the main menu: you wait here on their world map."
+- **The host's saved settlement continued, with the hold.** Both copies restarted, the host at its main menu, the guest joined (its strip: the host is in the main menu). The host pressed Continue (`menu_continue`), with `settlement_hold {keep: true}`: its clock was held as its settlement came up; the guest followed, its clock held too, and told the host; the host waited for nobody. **`mp_compare`: equal, all 30 parts, the same hash** (the camera, each player's own, apart). `settlement_hold {start: true}`: both clocks ran (time 2.3 and 2.5 six seconds later). The Save and Quit again: the guest followed out.
+- **One building on the host alone.** With both held, a shelter placed on the host (`build_place`): `mp_compare` named `buildings` (`houses:209` only on the host) and `engine` (the id counter: 207 on the guest, 209 on the host).
+- No exception from this mod in either log. In the first run, five `NullReferenceException`s of the world map's views on the guest: it changed profile with the world map on screen; it now goes to the main menu first, as the game's own profile change does, and they did not come back.
+
+Not checked:
+
+- The hold with a new settlement (seen with a continued one), more than one guest, a guest who never loads ("Start without waiting" was pressed through the tool, not in the window).
+- A guest joining while the host is in a settlement (the snapshot carries the settlement now, L-03).
+- Anything after the start: the guest's game runs its own copy of the settlement from there (R-02 onwards).
+
 ## 2026-11-30: who may join (W-06)
 
 Game 1.11.5R, mod 0.1.0, Direct transport, port 7790. Host instance 2 on `MCP Test Tutorial` (on its world map), guest instance 3 on `MCP Test 2` (at the menu). The Steam account owns both DLCs (Keepers of the Stone, `Frogs`; Nightwatchers, `Bats`), so both copies do.

@@ -13,6 +13,18 @@ internal static class AtsPackets
     /// <summary>The host's world changed (its saves were written): every guest reads the host's world again.</summary>
     public const PacketCodes WorldChanged = (PacketCodes)150;
 
+    /// <summary>W-04: where the host's game is (menu, world map, settlement, loading), as it changes.</summary>
+    public const PacketCodes HostPhase = (PacketCodes)151;
+
+    /// <summary>L-01: the host's clock waits for the guests to load its new settlement (or no longer waits).</summary>
+    public const PacketCodes SettlementHold = (PacketCodes)152;
+
+    /// <summary>L-01: a guest has loaded the host's settlement (to the host).</summary>
+    public const PacketCodes SettlementReady = (PacketCodes)153;
+
     /// <summary>The service that carries the host's profile (progress and world map) to a guest.</summary>
     public const ANetworkService.ServiceTypes WorldSyncService = (ANetworkService.ServiceTypes)100;
+
+    /// <summary>Where the host is, and the start of a settlement every game loads.</summary>
+    public const ANetworkService.ServiceTypes SettlementSyncService = (ANetworkService.ServiceTypes)101;
 }

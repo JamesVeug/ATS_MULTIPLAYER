@@ -25,8 +25,10 @@ internal class WorldSyncService : ANetworkService
 {
     public const string MetaFile = "MetaSave.save";
     public const string WorldFile = "WorldSave.save";
+    public const string SettlementFile = "Save.save";
 
-    private const byte Layout = 1;
+    // 2: the settlement's key, and Save.save while the host is in a settlement (L-01)
+    private const byte Layout = 2;
 
     // The host's saves come in bursts (progress, then the world): one message for a burst
     private const float ChangeQuietSeconds = 1.5f;
@@ -45,12 +47,25 @@ internal class WorldSyncService : ANetworkService
     /// <summary>A guest: where the host's game was when it wrote the files in use.</summary>
     public GameState.Phase HostPhase { get; private set; } = GameState.Phase.Other;
 
+    /// <summary>A guest: the host's settlement in the files in use ("" for the world map).</summary>
+    public string HostSettlement { get; private set; } = "";
+
+    /// <summary>How many times a guest loaded the host's settlement.</summary>
+    public int SettlementsLoaded { get; private set; }
+
+    /// <summary>A guest's game is loading the host's settlement now (the main menu refuses no settlement then).</summary>
+    public static bool LoadingHostSettlement { get; private set; }
+
     /// <summary>How many times this game sent its world (the host) or loaded the host's (a guest), and when it last did.</summary>
     public int WorldsSent { get; private set; }
     public int WorldsLoaded { get; private set; }
 
     private Dictionary<string, byte[]> m_Pending;
     private GameState.Phase m_PendingHostPhase;
+    private string m_PendingSettlement = "";
+
+    // The host: what it last sent the guests (a settlement's key, or "" for the world map)
+    private string m_SentSettlement = "";
     private float m_ChangedAt = -1f;
     private int m_RoomGeneration;
 
@@ -66,6 +81,7 @@ internal class WorldSyncService : ANetworkService
         m_RoomGeneration++;
         m_ChangedAt = -1f;
         m_Pending = null;
+        m_SentSettlement = SettlementSyncService.SettlementKey() ?? "";
         if (roomChangeType != RoomChangeType.Left)
         {
             WorldLoaded = false;
@@ -75,22 +91,40 @@ internal class WorldSyncService : ANetworkService
 
     // ---- the host ----
 
-    /// <summary>The host's profile as the files a guest loads: [layout][host phase][count][(name, length, bytes)...].</summary>
+    /// <summary>
+    /// The host's profile as the files a guest loads: [layout][host phase][settlement key][count][(name, length, bytes)...].
+    /// In a settlement also the settlement's state, as the game would write Save.save now (L-01).
+    /// </summary>
     public override void GetSyncPacketData(BinaryWriter writer)
     {
         WriteWorld(writer);
     }
 
-    private static void WriteWorld(BinaryWriter writer)
+    private static string WriteWorld(BinaryWriter writer)
     {
         IMetaServices meta = GameState.Meta ?? throw new InvalidOperationException("this game's profile has not loaded");
-        byte[] progress = Serialize(meta.MetaStateService.State);
-        byte[] world = Serialize(meta.WorldStateService.WorldState);
+        List<(string, byte[])> files = new List<(string, byte[])>
+        {
+            (MetaFile, Serialize(meta.MetaStateService.State)),
+            (WorldFile, Serialize(meta.WorldStateService.WorldState)),
+        };
+
+        string settlement = SettlementSyncService.SettlementKey() ?? "";
+        if (settlement.Length > 0)
+        {
+            files.Add((SettlementFile, Serialize(Eremite.Controller.GameController.Instance.GameServices.StateService.State)));
+        }
+
         writer.Write(Layout);
         writer.Write((byte)GameState.Current);
-        writer.Write(2);
-        WriteFile(writer, MetaFile, progress);
-        WriteFile(writer, WorldFile, world);
+        writer.Write(settlement);
+        writer.Write(files.Count);
+        foreach ((string name, byte[] bytes) in files)
+        {
+            WriteFile(writer, name, bytes);
+        }
+
+        return settlement;
     }
 
     private static void WriteFile(BinaryWriter writer, string name, byte[] bytes)
@@ -126,16 +160,18 @@ internal class WorldSyncService : ANetworkService
             return;
         }
 
+        // In a settlement the guests have already been sent, its saves are not sent again: its changes will reach them
+        // otherwise (BACKLOG section 3), and its world and progress go when the host leaves it
+        if (SettlementSyncService.SettlementKey() is { } settlement && settlement == m_SentSettlement)
+        {
+            return;
+        }
+
         m_ChangedAt = Time.realtimeSinceStartup;
     }
 
     private void LateUpdate()
     {
-        if (m_ChangedAt < 0f || Time.realtimeSinceStartup - m_ChangedAt < ChangeQuietSeconds)
-        {
-            return;
-        }
-
         if (!m_RealtimeLayer.HasJoinedRoom || !m_RealtimeLayer.LocalPlayerIsHost)
         {
             m_ChangedAt = -1f;
@@ -148,9 +184,18 @@ internal class WorldSyncService : ANetworkService
             return;
         }
 
+        // L-01, W-04: the host entered a settlement, or left one: the guests follow
+        bool moved = GameState.Current is GameState.Phase.Game or GameState.Phase.Menu or GameState.Phase.WorldMap &&
+                     (SettlementSyncService.SettlementKey() ?? "") != m_SentSettlement;
+        if (!moved && (m_ChangedAt < 0f || Time.realtimeSinceStartup - m_ChangedAt < ChangeQuietSeconds))
+        {
+            return;
+        }
+
         m_ChangedAt = -1f;
         if (m_RealtimeLayer.ActivePlayers.Count < 2)
         {
+            m_SentSettlement = SettlementSyncService.SettlementKey() ?? "";
             return; // nobody to tell; a joiner gets the world in its snapshot
         }
 
@@ -161,7 +206,7 @@ internal class WorldSyncService : ANetworkService
             {
                 using (BinaryWriter writer = new BinaryWriter(stream, Encoding.UTF8, true))
                 {
-                    WriteWorld(writer);
+                    m_SentSettlement = WriteWorld(writer);
                 }
 
                 raw = stream.ToArray();
@@ -169,7 +214,8 @@ internal class WorldSyncService : ANetworkService
 
             byte[] packed = SnapshotTransfer.Compress(raw);
             WorldsSent++;
-            Log($"The world changed: sending it to the guests ({raw.Length:N0} bytes, {packed.Length:N0} deflated).");
+            string what = !moved ? "The world changed: sending it" : m_SentSettlement.Length > 0 ? $"In settlement {m_SentSettlement}: sending it" : "Out of the settlement: sending the world map";
+            Log($"{what} to the guests ({raw.Length:N0} bytes, {packed.Length:N0} deflated).");
             WorldChangedNetworkEvent.Broadcast(raw.Length, packed);
         }
         catch (Exception e)
@@ -182,13 +228,13 @@ internal class WorldSyncService : ANetworkService
 
     public override bool SyncUsingPacketDataFromHost(BinaryReader reader)
     {
-        if (!TryRead(reader, out Dictionary<string, byte[]> files, out GameState.Phase hostPhase, out string problem))
+        if (!TryRead(reader, out Dictionary<string, byte[]> files, out GameState.Phase hostPhase, out string settlement, out string problem))
         {
             LogError($"The host's world could not be read: {problem}");
             return false;
         }
 
-        Take(files, hostPhase);
+        Take(files, hostPhase, settlement);
         return true;
     }
 
@@ -203,14 +249,14 @@ internal class WorldSyncService : ANetworkService
         {
             byte[] raw = SnapshotTransfer.Decompress(changed.Packed, changed.RawLength);
             using BinaryReader reader = new BinaryReader(new MemoryStream(raw), Encoding.UTF8);
-            if (!TryRead(reader, out Dictionary<string, byte[]> files, out GameState.Phase hostPhase, out string problem))
+            if (!TryRead(reader, out Dictionary<string, byte[]> files, out GameState.Phase hostPhase, out string settlement, out string problem))
             {
                 LogError($"The host's changed world could not be read: {problem}");
                 return;
             }
 
-            Log($"The host's world changed ({raw.Length:N0} bytes): loading it.");
-            Take(files, hostPhase);
+            Log($"The host's world changed ({raw.Length:N0} bytes" + (settlement.Length > 0 ? $", in settlement {settlement}" : "") + ").");
+            Take(files, hostPhase, settlement);
         }
         catch (Exception e)
         {
@@ -218,10 +264,11 @@ internal class WorldSyncService : ANetworkService
         }
     }
 
-    private static bool TryRead(BinaryReader reader, out Dictionary<string, byte[]> files, out GameState.Phase hostPhase, out string problem)
+    private static bool TryRead(BinaryReader reader, out Dictionary<string, byte[]> files, out GameState.Phase hostPhase, out string settlement, out string problem)
     {
         files = new Dictionary<string, byte[]>();
         hostPhase = GameState.Phase.Other;
+        settlement = "";
         byte layout = reader.ReadByte();
         if (layout != Layout)
         {
@@ -230,6 +277,7 @@ internal class WorldSyncService : ANetworkService
         }
 
         hostPhase = GameState.Parse(reader.ReadByte());
+        settlement = reader.ReadString();
         int count = reader.ReadInt32();
         if (count < 1 || count > 16)
         {
@@ -261,15 +309,29 @@ internal class WorldSyncService : ANetworkService
             return false;
         }
 
+        if (settlement.Length > 0 != files.ContainsKey(SettlementFile))
+        {
+            problem = settlement.Length > 0 ? "the settlement's state is missing" : "a settlement's state without its key";
+            return false;
+        }
+
         problem = null;
         return true;
     }
 
     /// <summary>The latest files from the host: loaded now, or once the load that is running has ended.</summary>
-    private void Take(Dictionary<string, byte[]> files, GameState.Phase hostPhase)
+    private void Take(Dictionary<string, byte[]> files, GameState.Phase hostPhase, string settlement)
     {
+        // Already showing that settlement: nothing to load (its changes come otherwise)
+        if (settlement.Length > 0 && settlement == SettlementSyncService.SettlementKey() && !Loading)
+        {
+            Log($"Already in the host's settlement {settlement}: nothing to load.");
+            return;
+        }
+
         m_Pending = files;
         m_PendingHostPhase = hostPhase;
+        m_PendingSettlement = settlement;
         WorldLoaded = false;
         LoadError = null;
         if (!Loading)
@@ -300,10 +362,11 @@ internal class WorldSyncService : ANetworkService
             do
             {
                 Dictionary<string, byte[]> files = m_Pending;
+                string settlement = files != null ? m_PendingSettlement : HostSettlement;
                 m_Pending = null;
-                if (!await SessionProfile.WaitFor(() => GameState.Current is GameState.Phase.Menu or GameState.Phase.WorldMap && !SessionProfile.Changing, 90f))
+                if (!await SessionProfile.WaitFor(() => GameState.Current is GameState.Phase.Menu or GameState.Phase.WorldMap or GameState.Phase.Game && !SessionProfile.Changing, 90f))
                 {
-                    LoadError = $"this game is neither in the menu nor on the world map ({GameState.Current})";
+                    LoadError = $"this game is neither in the menu, on the world map nor in a settlement ({GameState.Current})";
                     break;
                 }
 
@@ -312,10 +375,24 @@ internal class WorldSyncService : ANetworkService
                     return;
                 }
 
+                // The game changes profile from the main menu only: out of a settlement or off the world map first (their
+                // views read the profile's services every frame, which the change destroys)
+                if (GameState.Current is GameState.Phase.Game or GameState.Phase.WorldMap)
+                {
+                    Log(GameState.Current == GameState.Phase.Game ? "Leaving this settlement for the main menu: the host is elsewhere." : "Going to the main menu to read the host's new files.");
+                    await GameState.Main.LoadMenu();
+                    if (!await SessionProfile.WaitFor(() => GameState.Current == GameState.Phase.Menu, 120f))
+                    {
+                        LoadError = $"the main menu did not load ({GameState.Current})";
+                        break;
+                    }
+                }
+
                 if (files != null)
                 {
                     SessionProfile.WriteFiles(files);
                     HostPhase = m_PendingHostPhase;
+                    HostSettlement = settlement;
                     Log($"Wrote the host's files to {SessionProfile.Folder}: {Describe(files)}.");
                 }
 
@@ -330,11 +407,39 @@ internal class WorldSyncService : ANetworkService
                     return; // left meanwhile: Session takes this game back to its own profile
                 }
 
-                await GameState.Main.LoadWorldMap();
-                if (!await SessionProfile.WaitFor(() => GameState.Current == GameState.Phase.WorldMap, 180f))
+                if (settlement.Length > 0)
                 {
-                    LoadError = $"the world map did not load ({GameState.Current})";
-                    break;
+                    // L-01: the host's settlement, by the game's own path for a saved one (its menu's Continue)
+                    Log($"Loading the host's settlement {settlement}.");
+                    GameState.Meta.GameSaveService.RequestLoading();
+                    UniTask load;
+                    LoadingHostSettlement = true;
+                    try
+                    {
+                        load = GameState.Main.LoadGame();
+                    }
+                    finally
+                    {
+                        LoadingHostSettlement = false;
+                    }
+
+                    await load;
+                    if (!await SessionProfile.WaitFor(() => GameState.Current == GameState.Phase.Game && SettlementSyncService.SettlementKey() == settlement, 300f))
+                    {
+                        LoadError = $"the host's settlement did not load ({GameState.Current}, {SettlementSyncService.SettlementKey() ?? "no settlement"})";
+                        break;
+                    }
+
+                    SettlementsLoaded++;
+                }
+                else
+                {
+                    await GameState.Main.LoadWorldMap();
+                    if (!await SessionProfile.WaitFor(() => GameState.Current == GameState.Phase.WorldMap, 180f))
+                    {
+                        LoadError = $"the world map did not load ({GameState.Current})";
+                        break;
+                    }
                 }
 
                 WorldsLoaded++;

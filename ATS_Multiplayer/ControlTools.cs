@@ -45,6 +45,36 @@ internal static class ControlTools
         Add(addTool, "test_guest_action", "TEST AID: on a guest, try what only the host may do ({action: 'load_game' | 'save'}) and report whether it was refused.", false,
             "{\"type\":\"object\",\"properties\":{\"action\":{\"type\":\"string\"}},\"required\":[\"action\"]}",
             TestGuestAction);
+        Add(addTool, "settlement", "R-01: this game's settlement as fingerprints to compare with another game's: a count and a hash per part of the settlement's state (as the game would save it), the whole's hash (every part but the camera), and with {detail: true} every building and actor by id; {dump: part, id: 'villagers:200'} returns one part, or one building or actor of it, as the game would save it. Null when this game is in no settlement. scripts/dev.sh's mp_compare compares host and guest.", true,
+            "{\"type\":\"object\",\"properties\":{\"detail\":{\"type\":\"boolean\"},\"dump\":{\"type\":\"string\"},\"id\":{\"type\":\"string\"}}}",
+            args =>
+            {
+                JObject json = Parse(args);
+                if (json.Value<string>("dump") is { } part)
+                {
+                    return SettlementFingerprint.Dump(part, json.Value<string>("id")) ?? "null";
+                }
+
+                return Json(SettlementFingerprint.Take(json.Value<bool?>("detail") ?? false));
+            });
+        Add(addTool, "settlement_hold", "L-01, on the host: {start: true} starts its settlement's clock without waiting for the guests any longer (as its window's button does); TEST AID {keep: true} keeps the clock held once every guest is in (to compare fingerprints at the start), {keep: false} lets it go when they are.", false,
+            "{\"type\":\"object\",\"properties\":{\"start\":{\"type\":\"boolean\"},\"keep\":{\"type\":\"boolean\"}}}",
+            args =>
+            {
+                JObject json = Parse(args);
+                SettlementSyncService settlement = Session.Instance.Settlement;
+                if (json.Value<bool?>("keep") is { } keep)
+                {
+                    settlement.KeepHolding = keep;
+                }
+
+                if (json.Value<bool?>("start") == true)
+                {
+                    settlement.StartNow();
+                }
+
+                return Json(settlement.Report());
+            });
         Add(addTool, "test_dlc", "TEST AID: both copies run on one Steam account, so they own the same DLCs. {owned: 'None' | 'Frogs' | 'Bats' | 'All'} makes this game's store answer as if it owned those ('real': what it owns), as the store's answer at start would; {cover: false} turns the host's DLC cover off on a guest (true: on again). Set it at the menu, on the player's own profile, and put it back before going home: the game's own profile load takes fewer DLCs than its profile had for a downgrade.", false,
             "{\"type\":\"object\",\"properties\":{\"owned\":{\"type\":\"string\"},\"cover\":{\"type\":\"boolean\"}}}",
             args =>
@@ -251,6 +281,8 @@ internal static class ControlTools
                 ["hostPhase"] = session.IsGuest ? session.World.HostPhase.ToString() : null,
                 ["worldsSent"] = session.World.WorldsSent,
                 ["worldsLoaded"] = session.World.WorldsLoaded,
+                ["hostSettlement"] = session.IsGuest ? session.World.HostSettlement : null,
+                ["settlementsLoaded"] = session.World.SettlementsLoaded,
             },
             ["dlc"] = new Dictionary<string, object>
             {
@@ -265,6 +297,7 @@ internal static class ControlTools
                 } : null,
                 ["downgradePopupWaiting"] = GameState.Meta?.DLCsService?.DowngradeTask.Value != null,
             },
+            ["settlement"] = session.Settlement.Report(),
             ["world"] = WorldSyncService.Fingerprint(),
             ["menu"] = new Dictionary<string, object>
             {
