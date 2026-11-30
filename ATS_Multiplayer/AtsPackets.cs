@@ -22,9 +22,27 @@ internal static class AtsPackets
     /// <summary>L-01: a guest has loaded the host's settlement (to the host).</summary>
     public const PacketCodes SettlementReady = (PacketCodes)153;
 
+    /// <summary>R-04: one part of the host's settlement, whole or what changed (to the guests).</summary>
+    public const PacketCodes StatePart = (PacketCodes)154;
+
+    /// <summary>R-04: a guest asks for parts of the host's settlement whole (to the host).</summary>
+    public const PacketCodes StateRequest = (PacketCodes)155;
+
+    /// <summary>R-03: the host's clock: time, speed, pause (to the guests).</summary>
+    public const PacketCodes HostClock = (PacketCodes)156;
+
+    /// <summary>R-03: a guest's pause or speed asked of the host, when the host lets guests (to the host).</summary>
+    public const PacketCodes ClockRequest = (PacketCodes)157;
+
     /// <summary>The service that carries the host's profile (progress and world map) to a guest.</summary>
     public const ANetworkService.ServiceTypes WorldSyncService = (ANetworkService.ServiceTypes)100;
 
     /// <summary>Where the host is, and the start of a settlement every game loads.</summary>
     public const ANetworkService.ServiceTypes SettlementSyncService = (ANetworkService.ServiceTypes)101;
+
+    /// <summary>R-04: the host's settlement state, part by part, written into the guests' state.</summary>
+    public const ANetworkService.ServiceTypes StateSyncService = (ANetworkService.ServiceTypes)102;
+
+    /// <summary>R-03: the host's clock on every game.</summary>
+    public const ANetworkService.ServiceTypes ClockSyncService = (ANetworkService.ServiceTypes)103;
 }

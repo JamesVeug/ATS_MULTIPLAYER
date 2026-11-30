@@ -18,6 +18,8 @@
 #   mp_compare                                R-01: the host's and the guest's settlements, part by part (exit 0 when equal)
 #   mp_snapshot host|guest <file>             that copy's settlement fingerprints into a file, to compare later
 #   mp_compare_files <file> <file>            two such files compared (R-02: a guest against its own load)
+#   mp_clocks                                 R-03: both settlement clocks and calendars, one line each
+#   mp_parts                                  R-04: the state parts on both (host: version, changes sent; guest: version, written, failed)
 #   mp_quit                                   quit both cleanly (each player's profile stays the one the game opens next)
 
 ATS_MCP_ROOT="${ATS_MCP_ROOT:-/c/GitProjects/ATS_MCP}"
@@ -61,6 +63,21 @@ mp_compare() {
   _mp_call guest settlement '{"detail": true}' > "$dir/guest.json"
   python "$MP_ROOT/scripts/compare_settlements.py" "$dir/host.json" "$dir/guest.json"
   local code=$?; rm -rf "$dir"; return $code
+}
+
+mp_clocks() {
+  local w
+  for w in host guest; do _mp_call $w clock | python -c "
+import sys,json; d=json.load(sys.stdin); c=d.get('calendar') or {}; g=d['guest']
+print('$w:', 'time', d['time'], 'speed', d['scale'], 'locked' if d['locked'] else '', '| year', c.get('year'), c.get('season'), c.get('quarter'), 'progress', c.get('progress'),
+      '| host time', d['hostTime'], 'speed', d['hostScale'], '| guests may' if d['guestsMay'] else '', '| jumps', g['jumps'], 'offset', g['lastOffset'], 'asked', g['asked'], 'refused', g['refused'])" 2>/dev/null || echo "$w: no answer"; done
+}
+
+mp_parts() {
+  local w
+  for w in host guest; do _mp_call $w state_sync | python -c "
+import sys,json; d=json.load(sys.stdin); side=d['host'] if '$w'=='host' else d['guest']
+print('$w:', ' | '.join('%s v%s %s' % (k, v['version'], ('sent %s+%s %sB' % (v['wholes'], v['changes'], v['bytes'])) if '$w'=='host' else ('wrote %s+%s failed %s' % (v['wholes'], v['applied'], v['failed']))) for k, v in side.items()), '| missing buildings', d['missingBuildings'])" 2>/dev/null || echo "$w: no answer"; done
 }
 
 mp_wait() {

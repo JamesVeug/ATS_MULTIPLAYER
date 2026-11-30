@@ -2,6 +2,30 @@
 
 What has been seen working in the running game, newest first. Two copies on one machine through the ATS_MCP harness unless a run says otherwise (`CLAUDE.md`, Testing a change).
 
+## 2026-11-30: one clock, the state's transport, goods (R-03, R-04, R-05)
+
+Game 1.11.5R, mod 0.1.0, Direct transport, port 7790. Host instance 2 on `MCP Test Tutorial` with its saved settlement (Royal Woodlands, Forest Map 02, year 1 Clearance at game time 305), guest instance 3 on `MCP Test 2`. The host started at its main menu, hosted, the guest joined, the host pressed Continue with the hold kept; the guest followed. The desktop was locked, so both copies ran in the background at about one frame a second (a game second took several real ones at 1x).
+
+Seen:
+
+- **The start.** As the guest reported the settlement loaded, the host sent the five parts whole (`gameObjectives`, `gameplay`, `goods`, `buildingGoods`, `trends`, 185 to 654 bytes each deflated) and the guest wrote them; `mp_compare` equal, all 30 parts. The host's clock reached the guest held (speed 0) at the same time, 305.35.
+- **One clock.** Released and at speed 2, both clocks read the same time and season progress at each look. Paused on the host: both paused at the same time to the thousandth. `mp_compare` then: `gameObjectives`, `gameplay`, `goods`, `trends` and `engine` (time and id counter) equal; the five other parts that differed (buildings, actors, stats, trade, newcomers) are later items'.
+- **A year at mixed speeds.** The host at 1, 2, paused, 1.5, 3, then the harness's 8x (`time_fast`) for 200 s: from year 1 Storm through year 2 to year 3 Drizzle (game time 481 to 1,210). At every look the calendars matched (year, season, quarter, progress); at 8x the guest, held to the game's 3, fell more than 1.5 s behind and jumped to the host's time 4 times. **Paused at the end, every synced part equal.** The host's autopause at the Storm's start paused both (its option), and the guest's own autopause did nothing.
+- **Nothing else moved on the guest.** The guest's settlement at game time 529 against itself at 1,210: only `engine`, `gameplay`, `gameObjectives`, `trends` and `goods` changed. With its clock running for 680 game seconds, no other part of its state changed (R-02's gates hold with time passing). 14 season or quarter changes of its calendar view skipped, waiting for the host's.
+- **The views.** On the guest the calendar's icon and year changed with the host's (Storm, then year III Drizzle), the reputation bar was told 353 times in the first minutes, the time scale buttons 45; the season's music, post-processing, forest animation and season effects HUD were told of each season. Left out, as they would change the state: 14 simulation listeners (cornerstones, payments, resolve, the season effects, trade, the villagers' weather...), the autopause and the Corsair controller (`state_sync {detail}`). Screenshots of both at the end: the same goods bar, year III, Drizzle, reputation and impatience bars.
+- **The transport over the run.** 1,040 versions of the objectives, 21 of the calendar, 69 of the main storage, 95 of the buildings' goods, 142 of the trends: every one written on the guest, none out of step, none failed. Bytes from the host for the whole run: 127 KB objectives, 71 KB trends, 19 KB buildings' goods, 10 KB main storage, 3 KB calendar; the clock 2,187 packets.
+- **Goods hauled.** A woodcutters' camp placed and staffed on the host (`build_place`, `workers_assign`, `camp_mode None`): wood went from 0 to 68 over the year, then 68, 78, 70 in a last minute at 3x, the guest's main storage the host's at each look (`settlement {dump: "goods"}`); `goods_status` on both the same for every good, with the same made and used per minute (the trends). The main warehouse's panel opened on both (`building_open`): the same numbers. The camp itself is not on the guest (R-06): 94 changes of its goods skipped.
+- **Only the host pauses.** The guest's pause key (`clock {key: "switch"}`, as the key does): refused with the failed sound and "Only the host pauses and changes the speed." in the guest's alerts and strip (screenshot); the host's clock untouched. With the host's setting on (`clock {guestsMay: true}`): the guest's pause paused both, its speed 3 set both to 3, pause and unpause went back to 3 (the speed an unpause returns to comes with the clock). Four asks, four done by the host.
+- **The host's game menu** opened with its HUD button (`ui_click`): the game ran on at 3x on both, the menu's lock and its popup's own pause left out (`pausesSkipped`). Closed with Back.
+- No error or exception from this mod in either log.
+
+Not checked:
+
+- The trader's panel and the feedback screen on the host in a session (no trader came; the same patch as the game menu), and the host losing focus (the desktop was locked, so no focus change came: `pausesSkipped` counted none).
+- A real key press and the HUD's speed buttons by hand (the test aid calls the same code as the key).
+- A guest on another computer (latency: a guest's clock would run a round trip's half behind, corrected), more than one guest.
+- The goods of a building the guest has (only the main warehouse and the hearth were shared: the hearth holds no goods collection), and a good discovered on the host for the first time while the guest watched (wood had been discovered before).
+
 ## 2026-11-30: a guest's game decides nothing (R-02)
 
 Game 1.11.5R, mod 0.1.0, Direct transport, port 7790. Host instance 2 on `MCP Test Tutorial` with its saved settlement (Royal Woodlands, Forest Map 02), guest instance 3 on `MCP Test 2`. The host started at its main menu (`MP_HOST_MENU=true`), hosted, the guest joined, the host pressed Continue with the hold kept: the guest followed, and the two settlements were equal (`mp_compare`). Fingerprints of both taken there (`mp_snapshot`).

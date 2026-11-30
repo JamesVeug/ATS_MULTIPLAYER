@@ -39,6 +39,8 @@ public class Plugin : BaseUnityPlugin
         // The dispatcher reads the list of event types as it is created
         NetworkEventDispatcher.RegisterNetworkEvents(typeof(Plugin).Assembly);
         FrequentPackets.Verbose = () => Configs.TraceLogging;
+        FrequentPackets.Add(AtsPackets.StatePart);
+        FrequentPackets.Add(AtsPackets.HostClock);
         RealtimeManager manager = CreateRealtimeManager();
 
         gameObject.AddComponent<Session>().Init(manager);
@@ -92,12 +94,19 @@ public class Plugin : BaseUnityPlugin
             new(AtsPackets.HostPhase, Authority.OnlyHost, SequencedType.Host),
             new(AtsPackets.SettlementHold, Authority.OnlyHost, SequencedType.Host),
             new(AtsPackets.SettlementReady, Authority.Everyone, SequencedType.None),
+            // The settlement's state (R-04) and clock (R-03): each checks its own versions, so none is sequenced
+            new(AtsPackets.StatePart, Authority.OnlyHost, SequencedType.None),
+            new(AtsPackets.StateRequest, Authority.Everyone, SequencedType.None),
+            new(AtsPackets.HostClock, Authority.OnlyHost, SequencedType.None),
+            new(AtsPackets.ClockRequest, Authority.Everyone, SequencedType.None),
         };
         dispatcher.PacketDatabase = packets;
 
         root.AddComponent<SessionSyncService>();
         root.AddComponent<WorldSyncService>();
         root.AddComponent<SettlementSyncService>();
+        root.AddComponent<StateSyncService>();
+        root.AddComponent<ClockSyncService>();
         return manager;
     }
 

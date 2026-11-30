@@ -73,6 +73,8 @@ internal static class GuestSimulation
     {
         // The helpers: what they subscribe is classed by the object that asks (the patches on SetUpUpdate)
         "Eremite.Services.GameService", "Eremite.Services.RXService",
+        // The game clock: R-03 runs it at the host's speed, pulled to the host's time (ClockSyncService)
+        "Eremite.Services.GameTimeService",
         // Input, the back key, texts, the clock's speed keys (R-03), the app and platform
         "Eremite.Services.InputService", "Eremite.Services.GameInputService", "Eremite.Services.BackableService",
         "Eremite.Services.TextsService", "Eremite.Services.TimeScaleService", "Eremite.Services.AchivsService",

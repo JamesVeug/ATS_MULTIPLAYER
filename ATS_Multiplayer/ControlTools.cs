@@ -87,6 +87,38 @@ internal static class ControlTools
 
                 return Json(GuestSimulation.Report(json.Value<bool?>("detail") ?? false));
             });
+        Add(addTool, "state_sync", "R-04, R-05: the host's settlement sent to the guests part by part (objectives, calendar, main storage, buildings' goods, trends): on the host each part's version, changes and wholes sent and bytes; on a guest the version it holds, changes and wholes written, changes out of step, failures. {detail: true} adds which views were told of the host's changes and which listeners were left out. TEST AID {whole: true}: the host sends every part whole (a guest asks for them).", false,
+            "{\"type\":\"object\",\"properties\":{\"detail\":{\"type\":\"boolean\"},\"whole\":{\"type\":\"boolean\"}}}",
+            args =>
+            {
+                JObject json = Parse(args);
+                if (json.Value<bool?>("whole") == true)
+                {
+                    Session.Instance.State.TestSendWhole();
+                }
+
+                return Json(Session.Instance.State.Report(json.Value<bool?>("detail") ?? false));
+            });
+        Add(addTool, "clock", "R-03: this game's settlement clock (time, speed, pause, lock, the calendar) and the host's as last sent or heard, the guest's corrections and its pause and speed asked or refused, and the pauses the host's game left out in a session. {guestsMay: bool} sets the host's setting (guests may pause and change the speed). TEST AID {key: 'pause'|'unpause'|'switch'|'speed', scale}: what the player's key or button does on this game.", false,
+            "{\"type\":\"object\",\"properties\":{\"guestsMay\":{\"type\":\"boolean\"},\"key\":{\"type\":\"string\"},\"scale\":{\"type\":\"number\"}}}",
+            args =>
+            {
+                JObject json = Parse(args);
+                if (json.Value<bool?>("guestsMay") is { } guestsMay)
+                {
+                    Configs.GuestsControlSpeed = guestsMay;
+                }
+
+                object scaleAfterKey = null;
+                if (json.Value<string>("key") is { } key)
+                {
+                    scaleAfterKey = ClockSyncService.TestKey(key, json.Value<float?>("scale") ?? 1f);
+                }
+
+                Dictionary<string, object> report = Session.Instance.Clock.Report();
+                report["scaleAfterKey"] = scaleAfterKey;
+                return Json(report);
+            });
         Add(addTool, "test_dlc", "TEST AID: both copies run on one Steam account, so they own the same DLCs. {owned: 'None' | 'Frogs' | 'Bats' | 'All'} makes this game's store answer as if it owned those ('real': what it owns), as the store's answer at start would; {cover: false} turns the host's DLC cover off on a guest (true: on again). Set it at the menu, on the player's own profile, and put it back before going home: the game's own profile load takes fewer DLCs than its profile had for a downgrade.", false,
             "{\"type\":\"object\",\"properties\":{\"owned\":{\"type\":\"string\"},\"cover\":{\"type\":\"boolean\"}}}",
             args =>
