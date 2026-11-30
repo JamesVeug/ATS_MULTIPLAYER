@@ -8,7 +8,9 @@ using Eremite.Controller;
 using Eremite.Model;
 using Eremite.Model.State;
 using Eremite.Services;
+using Eremite.MapObjects;
 using Newtonsoft.Json.Linq;
+using UnityEngine;
 using SettlementState = Eremite.Model.State.GameState;
 
 namespace ATS_Multiplayer.StateSync;
@@ -29,6 +31,27 @@ internal abstract class StatePart
 
     public abstract void Apply(SettlementState state, JToken change);
 
+    private JToken m_Sent;
+
+    /// <summary>The host: the whole part, which the next changes are taken against.</summary>
+    public virtual JToken Whole(SettlementState state)
+    {
+        m_Sent = Capture(state);
+        return m_Sent;
+    }
+
+    /// <summary>The host: what changed since the part was last sent (whole or changed), or null.</summary>
+    public virtual JToken Change(SettlementState state)
+    {
+        JToken now = Capture(state);
+        JToken change = m_Sent == null ? StateJson.Whole(now) : StateJson.Diff(m_Sent, now);
+        m_Sent = now;
+        return change;
+    }
+
+    /// <summary>The host: nothing sent yet (a new settlement).</summary>
+    public virtual void Reset() => m_Sent = null;
+
     /// <summary>What the hook compares against after the change (on a guest, before it is written).</summary>
     public virtual object Before(SettlementState state) => null;
 
@@ -43,15 +66,22 @@ internal abstract class StatePart
 internal class FieldPart : StatePart
 {
     private readonly FieldInfo m_Field;
+    private readonly float m_Interval;
 
-    public FieldPart(string field)
+    public FieldPart(string field, float interval = 0.5f)
     {
         m_Field = typeof(SettlementState).GetField(field) ?? throw new ArgumentException(field);
+        m_Interval = interval;
     }
 
     public override string Name => m_Field.Name;
 
-    public override JToken Capture(SettlementState state) => StateJson.ToToken(m_Field.GetValue(state));
+    public override float Interval => m_Interval;
+
+    public override JToken Capture(SettlementState state) => Filter(StateJson.ToToken(m_Field.GetValue(state)));
+
+    /// <summary>The part's JSON without what is sent some other way or not at all.</summary>
+    protected virtual JToken Filter(JToken token) => token;
 
     public override void Apply(SettlementState state, JToken change)
     {
@@ -140,99 +170,287 @@ internal sealed class MainStoragePart : FieldPart
 }
 
 /// <summary>
-/// R-05: every building's own goods (a camp's or workshop's storage, its ingredients, the materials delivered to a
-/// construction site), keyed by the building's id and the field: <c>"215.productionStorage"</c>. A building the guest
-/// does not have yet (one placed since its load) is skipped until R-06 makes it.
+/// R-06: the buildings: every building's state by id (with its goods, R-05), roads and fields, the recipes and limits.
+/// The hook makes, makes again and removes the buildings on screen (<see cref="GuestObjects"/>).
 /// </summary>
-internal sealed class BuildingGoodsPart : StatePart
+internal sealed class BuildingsPart : FieldPart
 {
-    public override string Name => "buildingGoods";
+    public BuildingsPart() : base(nameof(SettlementState.buildings), 1f)
+    {
+    }
 
-    /// <summary>Changes skipped for buildings this game does not have.</summary>
-    public int MissingBuildings { get; private set; }
+    public override object Before(SettlementState state) => GuestObjects.BeforeBuildings();
+
+    public override void After(SettlementState state, object before) => GuestObjects.AfterBuildings(state, before);
+}
+
+/// <summary>
+/// R-07: the map: trees by field (cut, marked, charges), deposits, ore, springs, lakes, the glades still hidden and what
+/// they hold. Not the fields' grid, which a settlement never changes. The hook removes cut trees and used deposits from
+/// the screen, shows marks, and opens the glades the host opened.
+/// </summary>
+internal sealed class MapPart : StatePart
+{
+    private static readonly string[] Members =
+    {
+        "naturalResources", "resourcesDeposits", "lakes", "springs", "ore", "glades", "gladesExploration",
+        "gladesRewards", "gladesBuildings", "gladesRelics", "landPatches",
+    };
+
+    private static readonly FieldInfo[] Fields = Members.Select(m => typeof(GameWorldState).GetField(m) ?? throw new ArgumentException(m)).ToArray();
+
+    public override string Name => "world";
+
+    public override float Interval => 0.5f;
 
     public override JToken Capture(SettlementState state)
     {
-        JObject all = new JObject();
-        foreach ((string key, FieldInfo field, object building) in Collections(state))
+        JObject map = new JObject();
+        foreach (FieldInfo field in Fields)
         {
-            all[key] = StateJson.ToToken(field.GetValue(building));
+            map[field.Name] = StateJson.ToToken(field.GetValue(state.world));
         }
 
-        return all;
+        return map;
+    }
+
+    // ---- the host: a settlement holds thousands of trees, so they are compared by their few values ----
+
+    private JObject m_SentOthers;
+    private readonly Dictionary<Vector2Int, TreeValues> m_Trees = new();
+    private int m_NextOther;
+    private string m_GladesSignature;
+
+    /// <summary>The time each of the map's members took to read on the host when last read (ms).</summary>
+    public Dictionary<string, double> MemberMs { get; } = new();
+
+    /// <summary>What can change in a tree, compared without making anything (thousands of trees, twice a second).</summary>
+    private readonly struct TreeValues : IEquatable<TreeValues>
+    {
+        private readonly bool m_Active;
+        private readonly int m_Charges;
+        private readonly int m_Prefab;
+        private readonly bool m_Marked;
+        private readonly bool m_Available;
+        private readonly bool m_Edge;
+        private readonly string m_Model;
+        private readonly int m_Workers;
+
+        public TreeValues(NaturalResourceState tree)
+        {
+            m_Active = tree.isActive;
+            m_Charges = tree.chargesLeft;
+            m_Prefab = tree.prefabIndex;
+            m_Marked = tree.isMarked;
+            m_Available = tree.isAvailable;
+            m_Edge = tree.isGladeEdge;
+            m_Model = tree.model;
+            int workers = tree.workers.Count;
+            foreach (int worker in tree.workers)
+            {
+                workers = workers * 31 + worker;
+            }
+
+            m_Workers = workers;
+        }
+
+        public bool Equals(TreeValues other) =>
+            m_Active == other.m_Active && m_Charges == other.m_Charges && m_Prefab == other.m_Prefab && m_Marked == other.m_Marked &&
+            m_Available == other.m_Available && m_Edge == other.m_Edge && m_Workers == other.m_Workers && ReferenceEquals(m_Model, other.m_Model);
+    }
+
+    /// <summary>
+    /// What can change in the hidden glades, cheaply: which are left, whether found, their reward chase and how many things
+    /// each holds. The glades are read whole (tens of ms) only when it changed.
+    /// </summary>
+    private static string GladesSignature(List<GladeState> glades)
+    {
+        System.Text.StringBuilder text = new System.Text.StringBuilder(glades.Count * 24);
+        foreach (GladeState glade in glades)
+        {
+            Vector2Int first = glade.fields != null && glade.fields.Count > 0 ? glade.fields[0] : default;
+            text.Append(first.x).Append(',').Append(first.y).Append(glade.wasDiscovered ? 'd' : 'h').Append(glade.hasRewardChase ? 'r' : '-')
+                .Append(glade.rewardChaseStart).Append('/').Append(glade.rewardChaseEnd).Append(':')
+                .Append(glade.rewards?.Count).Append('.').Append(glade.relics?.Count).Append('.').Append(glade.buildings?.Count).Append('.')
+                .Append(glade.deposits?.Count).Append('.').Append(glade.ore?.Count).Append('.').Append(glade.lakes?.Count).Append('.').Append(glade.springs?.Count).Append(';');
+        }
+
+        return text.ToString();
+    }
+
+    private JObject Others(SettlementState state)
+    {
+        JObject others = new JObject();
+        foreach (FieldInfo field in Fields)
+        {
+            if (field.Name != "naturalResources")
+            {
+                others[field.Name] = StateJson.ToToken(field.GetValue(state.world));
+            }
+        }
+
+        return others;
+    }
+
+    public override JToken Whole(SettlementState state)
+    {
+        m_SentOthers = Others(state);
+        m_GladesSignature = GladesSignature(state.world.glades);
+        m_Trees.Clear();
+        foreach (KeyValuePair<Vector2Int, NaturalResourceState> tree in state.world.naturalResources)
+        {
+            m_Trees[tree.Key] = new TreeValues(tree.Value);
+        }
+
+        JObject whole = (JObject)m_SentOthers.DeepClone();
+        whole["naturalResources"] = StateJson.ToToken(state.world.naturalResources);
+        return whole;
+    }
+
+    public override JToken Change(SettlementState state)
+    {
+        if (m_SentOthers == null)
+        {
+            return StateJson.Whole(Whole(state));
+        }
+
+        // One of the other members a look, in turn (the glades and deposits are many objects: read together they took tens of ms)
+        JObject members = new JObject();
+        FieldInfo[] others = Fields.Where(f => f.Name != "naturalResources").ToArray();
+        FieldInfo other = others[m_NextOther++ % others.Length];
+        System.Diagnostics.Stopwatch watch = System.Diagnostics.Stopwatch.StartNew();
+        string gladesSignature = other.Name == "glades" ? GladesSignature(state.world.glades) : null;
+        if (gladesSignature == null || gladesSignature != m_GladesSignature)
+        {
+            JToken otherNow = StateJson.ToToken(other.GetValue(state.world));
+            if (StateJson.Diff(m_SentOthers[other.Name], otherNow) is { } otherChange)
+            {
+                members[other.Name] = otherChange;
+            }
+
+            m_SentOthers[other.Name] = otherNow;
+            if (gladesSignature != null)
+            {
+                m_GladesSignature = gladesSignature;
+            }
+        }
+
+        MemberMs[other.Name] = Math.Round(watch.Elapsed.TotalMilliseconds, 2);
+        watch.Restart();
+
+        JObject trees = new JObject();
+        JArray felled = new JArray();
+        Dictionary<Vector2Int, NaturalResourceState> now = state.world.naturalResources;
+        foreach (KeyValuePair<Vector2Int, NaturalResourceState> tree in now)
+        {
+            TreeValues values = new TreeValues(tree.Value);
+            if (!m_Trees.TryGetValue(tree.Key, out TreeValues was) || !was.Equals(values))
+            {
+                m_Trees[tree.Key] = values;
+                trees[tree.Key.ToString()] = StateJson.Whole(StateJson.ToToken(tree.Value));
+            }
+        }
+
+        if (m_Trees.Count > now.Count)
+        {
+            foreach (Vector2Int gone in m_Trees.Keys.Where(k => !now.ContainsKey(k)).ToList())
+            {
+                m_Trees.Remove(gone);
+                felled.Add(gone.ToString());
+            }
+        }
+
+        if (trees.Count > 0 || felled.Count > 0)
+        {
+            JObject treesChange = new JObject();
+            if (trees.Count > 0)
+            {
+                treesChange[StateJson.Members] = trees;
+            }
+
+            if (felled.Count > 0)
+            {
+                treesChange[StateJson.Removed] = felled;
+            }
+
+            members["naturalResources"] = treesChange;
+        }
+
+        MemberMs["naturalResources"] = Math.Round(watch.Elapsed.TotalMilliseconds, 2);
+        return members.Count > 0 ? new JObject { [StateJson.Members] = members } : null;
+    }
+
+    public override void Reset()
+    {
+        m_SentOthers = null;
+        m_GladesSignature = null;
+        m_Trees.Clear();
     }
 
     public override void Apply(SettlementState state, JToken change)
     {
-        Dictionary<string, (FieldInfo field, object building)> here = Collections(state).ToDictionary(c => c.key, c => (c.field, c.building));
         JObject node = (JObject)change;
         IEnumerable<JProperty> members = node.TryGetValue(StateJson.Set, out JToken whole)
             ? ((JObject)whole).Properties().Select(p => new JProperty(p.Name, StateJson.Whole(p.Value)))
             : (node[StateJson.Members] as JObject)?.Properties() ?? Enumerable.Empty<JProperty>();
         foreach (JProperty member in members.ToList())
         {
-            if (!here.TryGetValue(member.Name, out (FieldInfo field, object building) target))
+            FieldInfo field = Fields.FirstOrDefault(f => f.Name == member.Name);
+            if (field == null)
             {
-                MissingBuildings++;
                 continue;
             }
 
-            object before = target.field.GetValue(target.building);
-            object after = StateJson.Apply(before, target.field.FieldType, member.Value);
+            object before = field.GetValue(state.world);
+            object after = StateJson.Apply(before, field.FieldType, member.Value);
             if (!ReferenceEquals(before, after))
             {
-                target.field.SetValue(target.building, after);
+                field.SetValue(state.world, after);
             }
         }
     }
 
-    private static readonly FieldInfo[] BuildingLists = typeof(BuildingsState).GetFields(BindingFlags.Public | BindingFlags.Instance).Where(f => typeof(IList).IsAssignableFrom(f.FieldType)).ToArray();
-    private static readonly Dictionary<Type, (FieldInfo id, FieldInfo[] goods)> s_Types = new();
+    public override object Before(SettlementState state) => GuestObjects.BeforeMap(state);
 
-    /// <summary>Every goods collection of every building: its key, its field and its building's state.</summary>
-    private static IEnumerable<(string key, FieldInfo field, object building)> Collections(SettlementState state)
+    public override void After(SettlementState state, object before) => GuestObjects.AfterMap(state, before);
+}
+
+/// <summary>
+/// R-08: villagers, automatons and traders, and resolve and its effects per species. A villager's position and rotation
+/// are left out: where it is and what it does on screen comes several times a second by another way
+/// (<see cref="Services.ActorSyncService"/>). The hook makes the villagers who arrived and removes those who died or
+/// left, and shows a change of profession and of what one carries.
+/// </summary>
+internal sealed class ActorsPart : FieldPart
+{
+    private static readonly string[] OwnFields = { "position", "rotation" };
+
+    public ActorsPart() : base(nameof(SettlementState.actors), 1f)
     {
-        foreach (FieldInfo list in BuildingLists)
-        {
-            if (list.GetValue(state.buildings) is not IList buildings)
-            {
-                continue;
-            }
-
-            foreach (object building in buildings)
-            {
-                if (building == null)
-                {
-                    continue;
-                }
-
-                (FieldInfo id, FieldInfo[] goods) = Shape(building.GetType());
-                if (id == null)
-                {
-                    continue;
-                }
-
-                object buildingId = id.GetValue(building);
-                foreach (FieldInfo field in goods)
-                {
-                    yield return ($"{buildingId}.{field.Name}", field, building);
-                }
-            }
-        }
     }
 
-    private static (FieldInfo id, FieldInfo[] goods) Shape(Type type)
+    protected override JToken Filter(JToken token)
     {
-        if (!s_Types.TryGetValue(type, out (FieldInfo id, FieldInfo[] goods) shape))
+        foreach (string list in new[] { "villagers", "automatons", "npcs" })
         {
-            FieldInfo[] fields = type.GetFields(BindingFlags.Public | BindingFlags.Instance);
-            shape = (fields.FirstOrDefault(f => f.Name == "id" && f.FieldType == typeof(int)),
-                fields.Where(f => typeof(GoodsCollection).IsAssignableFrom(f.FieldType)).ToArray());
-            s_Types[type] = shape;
+            if (token[list] is JArray actors)
+            {
+                foreach (JObject actor in actors.OfType<JObject>())
+                {
+                    foreach (string own in OwnFields)
+                    {
+                        actor.Remove(own);
+                    }
+                }
+            }
         }
 
-        return shape;
+        return token;
     }
+
+    public override object Before(SettlementState state) => GuestObjects.BeforeActors();
+
+    public override void After(SettlementState state, object before) => GuestObjects.AfterActors(state, before);
 }
 
 /// <summary>The parts the host sends, in the order a guest's game takes them.</summary>
@@ -245,8 +463,11 @@ internal static class StateParts
         new CalendarPart(),
         // R-05
         new MainStoragePart(),
-        new BuildingGoodsPart(),
         new FieldPart(nameof(SettlementState.trends)),
+        // R-07, R-06, R-08: the map before the buildings on it, the buildings before the villagers who work in them
+        new MapPart(),
+        new BuildingsPart(),
+        new ActorsPart(),
     };
 
     public static StatePart Find(string name) => All.FirstOrDefault(p => p.Name == name);

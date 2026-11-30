@@ -41,6 +41,7 @@ internal class Session : MonoBehaviour
     public SettlementSyncService Settlement { get; private set; }
     public StateSyncService State { get; private set; }
     public ClockSyncService Clock { get; private set; }
+    public ActorSyncService Actors { get; private set; }
     public RealtimeConnectionController Connection => m_Connection;
 
     public bool InRoom => m_Layer != null && m_Layer.HasJoinedRoom;
@@ -58,6 +59,7 @@ internal class Session : MonoBehaviour
         Settlement = manager.GetComponent<SettlementSyncService>();
         State = manager.GetComponent<StateSyncService>();
         Clock = manager.GetComponent<ClockSyncService>();
+        Actors = manager.GetComponent<ActorSyncService>();
         m_Connection.RoomEndedByHost += _ => Tell("The host ended the session.");
     }
 

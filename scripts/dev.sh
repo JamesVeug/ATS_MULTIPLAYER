@@ -77,7 +77,7 @@ mp_parts() {
   local w
   for w in host guest; do _mp_call $w state_sync | python -c "
 import sys,json; d=json.load(sys.stdin); side=d['host'] if '$w'=='host' else d['guest']
-print('$w:', ' | '.join('%s v%s %s' % (k, v['version'], ('sent %s+%s %sB' % (v['wholes'], v['changes'], v['bytes'])) if '$w'=='host' else ('wrote %s+%s failed %s' % (v['wholes'], v['applied'], v['failed']))) for k, v in side.items()), '| missing buildings', d['missingBuildings'])" 2>/dev/null || echo "$w: no answer"; done
+print('$w:', ' | '.join('%s v%s %s' % (k, v['version'], ('sent %s+%s %sB' % (v['wholes'], v['changes'], v['bytes'])) if '$w'=='host' else ('wrote %s+%s failed %s' % (v['wholes'], v['applied'], v['failed']))) for k, v in side.items()), '| objects', d['objects'], '| puppets', d['puppets'])" 2>/dev/null || echo "$w: no answer"; done
 }
 
 mp_wait() {

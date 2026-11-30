@@ -18,7 +18,8 @@ namespace ATS_Multiplayer.StateSync;
 /// <c>id</c> by id. Only what cannot be written in place (a number, a string, a list of numbers) is replaced.
 /// <para>A change is a JSON object: <c>{"=": value}</c> replaces the value; <c>{"~": {member: change}, "-": [member]}</c>
 /// changes an object's members or a dictionary's keys and removes keys; for a list of things with ids <c>"~"</c> and
-/// <c>"-"</c> go by id and <c>"o"</c> gives the new order of the ids when it changed.</para>
+/// <c>"-"</c> go by id and <c>"o"</c> gives the new order of the ids when it changed; a glade, which has no id, goes by
+/// its first field. Another list of objects that kept its length changes item by item: <c>{"i": {index: change}}</c>.</para>
 /// </summary>
 internal static class StateJson
 {
@@ -26,6 +27,7 @@ internal static class StateJson
     public const string Members = "~";
     public const string Removed = "-";
     public const string Order = "o";
+    public const string Items = "i";
 
     /// <summary>
     /// The game's serializer settings, but dictionaries written as JSON objects keyed by their keys (the game's own
@@ -124,6 +126,21 @@ internal static class StateJson
             return Node(members, removed, order);
         }
 
+        // Objects in a list that kept its length (the glades' lists...): item by item
+        if (before is JArray itemsA && after is JArray itemsB && itemsA.Count == itemsB.Count && itemsB.Count > 0 && itemsB.All(t => t is JObject or JArray))
+        {
+            JObject items = new JObject();
+            for (int i = 0; i < itemsB.Count; i++)
+            {
+                if (Diff(itemsA[i], itemsB[i]) is { } change)
+                {
+                    items[i.ToString(CultureInfo.InvariantCulture)] = change;
+                }
+            }
+
+            return items.Count > 0 ? new JObject { [Items] = items } : null;
+        }
+
         return Whole(after.DeepClone());
     }
 
@@ -159,7 +176,7 @@ internal static class StateJson
         HashSet<string> ids = new HashSet<string>();
         foreach (JToken item in list)
         {
-            if (item is not JObject obj || obj["id"] is not JValue { Type: not JTokenType.Null } || !ids.Add(Id(item)))
+            if (Id(item) is not { } id || !ids.Add(id))
             {
                 return false;
             }
@@ -168,7 +185,46 @@ internal static class StateJson
         return true;
     }
 
-    private static string Id(JToken item) => Convert.ToString(((JValue)item["id"]).Value, CultureInfo.InvariantCulture);
+    /// <summary>A thing's key in a list: its id, or for a glade (which has none) its first field.</summary>
+    private static string Id(JToken item)
+    {
+        if (item is not JObject obj)
+        {
+            return null;
+        }
+
+        if (obj["id"] is JValue { Type: not JTokenType.Null } id)
+        {
+            return Convert.ToString(id.Value, CultureInfo.InvariantCulture);
+        }
+
+        return obj["fields"] is JArray { Count: > 0 } fields ? "f:" + fields[0].ToString(Formatting.None) : null;
+    }
+
+    /// <summary>The same key of a live object (<see cref="Id(JToken)"/>).</summary>
+    private static string IdOf(object item)
+    {
+        JsonObjectContract contract = item == null ? null : ObjectContract(item.GetType());
+        if (contract == null)
+        {
+            return null;
+        }
+
+        JsonProperty id = contract.Properties.GetClosestMatchProperty("id");
+        if (id != null && !id.Ignored && id.Readable)
+        {
+            return Convert.ToString(id.ValueProvider.GetValue(item), CultureInfo.InvariantCulture);
+        }
+
+        JsonProperty fields = contract.Properties.GetClosestMatchProperty("fields");
+        return fields != null && !fields.Ignored && fields.ValueProvider.GetValue(item) is IList { Count: > 0 } list ? "f:" + ToToken(list[0]).ToString(Formatting.None) : null;
+    }
+
+    private static bool HasKey(Type element)
+    {
+        JsonObjectContract contract = ObjectContract(element);
+        return contract != null && (contract.Properties.GetClosestMatchProperty("id") != null || contract.Properties.GetClosestMatchProperty("fields") != null);
+    }
 
     // ---- a change written into the live objects ----
 
@@ -192,6 +248,33 @@ internal static class StateJson
         if (current == null)
         {
             throw new InvalidOperationException($"a change to a {type.Name} this game does not have");
+        }
+
+        if (IsStack(current))
+        {
+            return ApplyToStack(current, node);
+        }
+
+        if (node[Items] is JObject items && current is IList indexed)
+        {
+            Type element = current is Array array ? array.GetType().GetElementType() : ListElement(current.GetType());
+            foreach (JProperty item in items.Properties())
+            {
+                int i = int.Parse(item.Name, CultureInfo.InvariantCulture);
+                if (i < 0 || i >= indexed.Count)
+                {
+                    throw new InvalidOperationException($"a change to item {i} of a list of {indexed.Count}");
+                }
+
+                object before = indexed[i];
+                object after = Apply(before, element, item.Value);
+                if (!ReferenceEquals(before, after) || element.IsValueType)
+                {
+                    indexed[i] = after;
+                }
+            }
+
+            return current;
         }
 
         switch (current)
@@ -239,6 +322,11 @@ internal static class StateJson
         if (current == null || whole.Type == JTokenType.Null || IsPlain(current.GetType()))
         {
             return whole.ToObject(type, Serializer);
+        }
+
+        if (IsStack(current) && whole is JArray)
+        {
+            return ApplyToStack(current, Whole(whole));
         }
 
         switch (current)
@@ -307,12 +395,12 @@ internal static class StateJson
     private static void ReplaceList(IList list, JArray items)
     {
         Type element = ListElement(list.GetType());
-        if (Keyed(items) && IdProperty(element) is { } idProperty)
+        if (Keyed(items) && HasKey(element))
         {
             Dictionary<string, object> byId = new Dictionary<string, object>();
             foreach (object item in list)
             {
-                if (item != null && IdOf(item, idProperty) is { } id)
+                if (item != null && IdOf(item) is { } id)
                 {
                     byId[id] = item;
                 }
@@ -380,11 +468,15 @@ internal static class StateJson
     private static void ApplyToKeyedList(IList list, JObject node)
     {
         Type element = ListElement(list.GetType());
-        JsonProperty idProperty = IdProperty(element) ?? throw new InvalidOperationException($"a change by id to a list of {element.Name}, which have none");
+        if (!HasKey(element))
+        {
+            throw new InvalidOperationException($"a change by id to a list of {element.Name}, which have none");
+        }
+
         Dictionary<string, int> index = new Dictionary<string, int>();
         for (int i = 0; i < list.Count; i++)
         {
-            if (list[i] != null && IdOf(list[i], idProperty) is { } id)
+            if (list[i] != null && IdOf(list[i]) is { } id)
             {
                 index[id] = i;
             }
@@ -400,7 +492,7 @@ internal static class StateJson
             index.Clear();
             for (int i = 0; i < list.Count; i++)
             {
-                index[IdOf(list[i], idProperty)] = i;
+                index[IdOf(list[i])] = i;
             }
         }
 
@@ -427,7 +519,7 @@ internal static class StateJson
 
         if (node[Order] is JArray order)
         {
-            Dictionary<string, object> byId = list.Cast<object>().ToDictionary(item => IdOf(item, idProperty));
+            Dictionary<string, object> byId = list.Cast<object>().ToDictionary(IdOf);
             List<object> ordered = order.Select(t => (string)t).Where(byId.ContainsKey).Select(id => byId[id]).ToList();
             ordered.AddRange(list.Cast<object>().Where(item => !ordered.Contains(item)));
             list.Clear();
@@ -438,15 +530,60 @@ internal static class StateJson
         }
     }
 
+    private static bool IsStack(object value) => value != null && value.GetType().IsGenericType && value.GetType().GetGenericTypeDefinition() == typeof(Stack<>);
+
+    /// <summary>
+    /// A stack is saved as a list from its top down: changed as that list (its objects kept by position), then pushed
+    /// again from the bottom up, so it holds the same objects in the same order.
+    /// </summary>
+    private static object ApplyToStack(object stack, JObject node)
+    {
+        Type type = stack.GetType();
+        Type element = type.GetGenericArguments()[0];
+        List<object> items = ((IEnumerable)stack).Cast<object>().ToList();
+        if (node.TryGetValue(Set, out JToken whole))
+        {
+            if (whole is not JArray list)
+            {
+                return whole.ToObject(type, Serializer);
+            }
+
+            items = list.Select((token, i) => Replace(i < items.Count ? items[i] : null, element, token)).ToList();
+        }
+        else if (node[Items] is JObject changes)
+        {
+            foreach (JProperty change in changes.Properties())
+            {
+                int i = int.Parse(change.Name, CultureInfo.InvariantCulture);
+                if (i < 0 || i >= items.Count)
+                {
+                    throw new InvalidOperationException($"a change to item {i} of a stack of {items.Count}");
+                }
+
+                items[i] = Apply(items[i], element, change.Value);
+            }
+        }
+        else
+        {
+            throw new InvalidOperationException($"a change by member to a stack of {element.Name}");
+        }
+
+        type.GetMethod("Clear").Invoke(stack, null);
+        MethodInfo push = type.GetMethod("Push");
+        for (int i = items.Count - 1; i >= 0; i--)
+        {
+            push.Invoke(stack, new[] { items[i] });
+        }
+
+        return stack;
+    }
+
     // ---- types ----
 
     private static bool IsPlain(Type type) => type.IsPrimitive || type.IsEnum || type == typeof(string) || type == typeof(decimal) || type == typeof(DateTime);
 
     private static JsonObjectContract ObjectContract(Type type) => Serializer.ContractResolver.ResolveContract(type) as JsonObjectContract;
 
-    private static JsonProperty IdProperty(Type element) => ObjectContract(element)?.Properties.GetClosestMatchProperty("id");
-
-    private static string IdOf(object item, JsonProperty idProperty) => Convert.ToString(idProperty.ValueProvider.GetValue(item), CultureInfo.InvariantCulture);
 
     private static (Type key, Type value) DictionaryTypes(Type type)
     {
@@ -471,6 +608,13 @@ internal static class StateJson
         if (keyType.IsEnum)
         {
             return Enum.Parse(keyType, name);
+        }
+
+        if (keyType == typeof(UnityEngine.Vector2Int))
+        {
+            // Unity writes it "(x, y)"
+            string[] parts = name.Trim('(', ')', ' ').Split(',');
+            return new UnityEngine.Vector2Int(int.Parse(parts[0].Trim(), CultureInfo.InvariantCulture), int.Parse(parts[1].Trim(), CultureInfo.InvariantCulture));
         }
 
         return TypeDescriptor.GetConverter(keyType).ConvertFromInvariantString(name);

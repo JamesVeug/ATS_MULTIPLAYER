@@ -41,6 +41,7 @@ public class Plugin : BaseUnityPlugin
         FrequentPackets.Verbose = () => Configs.TraceLogging;
         FrequentPackets.Add(AtsPackets.StatePart);
         FrequentPackets.Add(AtsPackets.HostClock);
+        FrequentPackets.Add(AtsPackets.ActorMotion);
         RealtimeManager manager = CreateRealtimeManager();
 
         gameObject.AddComponent<Session>().Init(manager);
@@ -99,6 +100,7 @@ public class Plugin : BaseUnityPlugin
             new(AtsPackets.StateRequest, Authority.Everyone, SequencedType.None),
             new(AtsPackets.HostClock, Authority.OnlyHost, SequencedType.None),
             new(AtsPackets.ClockRequest, Authority.Everyone, SequencedType.None),
+            new(AtsPackets.ActorMotion, Authority.OnlyHost, SequencedType.None),
         };
         dispatcher.PacketDatabase = packets;
 
@@ -107,6 +109,7 @@ public class Plugin : BaseUnityPlugin
         root.AddComponent<SettlementSyncService>();
         root.AddComponent<StateSyncService>();
         root.AddComponent<ClockSyncService>();
+        root.AddComponent<ActorSyncService>();
         return manager;
     }
 

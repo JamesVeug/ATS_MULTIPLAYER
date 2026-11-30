@@ -25,6 +25,8 @@ internal static class ViewEvents
     {
         "Eremite.Controller.AutopauseController",
         "Eremite.Controller.Corsair.CorsairGameController",
+        // Adds the glade's exploration to the state as it hears of the opening: the host's comes with the map
+        "Eremite.Glades.Controller.GladesIndicatorsController",
     };
 
     /// <summary>The subject's view listeners told of <paramref name="value"/>; its other listeners not.</summary>

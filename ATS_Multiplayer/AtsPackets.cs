@@ -34,6 +34,9 @@ internal static class AtsPackets
     /// <summary>R-03: a guest's pause or speed asked of the host, when the host lets guests (to the host).</summary>
     public const PacketCodes ClockRequest = (PacketCodes)157;
 
+    /// <summary>R-08: where the host's villagers are and what they show (unreliable, to the guests).</summary>
+    public const PacketCodes ActorMotion = (PacketCodes)158;
+
     /// <summary>The service that carries the host's profile (progress and world map) to a guest.</summary>
     public const ANetworkService.ServiceTypes WorldSyncService = (ANetworkService.ServiceTypes)100;
 
@@ -45,4 +48,7 @@ internal static class AtsPackets
 
     /// <summary>R-03: the host's clock on every game.</summary>
     public const ANetworkService.ServiceTypes ClockSyncService = (ANetworkService.ServiceTypes)103;
+
+    /// <summary>R-08: the host's villagers as puppets on every guest.</summary>
+    public const ANetworkService.ServiceTypes ActorSyncService = (ANetworkService.ServiceTypes)104;
 }

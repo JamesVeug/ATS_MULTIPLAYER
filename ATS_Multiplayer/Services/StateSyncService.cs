@@ -39,13 +39,14 @@ internal class StateSyncService : ANetworkService
     private sealed class HostPart
     {
         public int Version;
-        public JToken Sent;
         public float NextLook;
         public bool SendWhole = true;
         public int Changes;
         public int Wholes;
         public long Bytes;
         public int LastBytes;
+        public double LastMs;
+        public double MaxMs;
     }
 
     private sealed class GuestPart
@@ -55,6 +56,7 @@ internal class StateSyncService : ANetworkService
         public int Wholes;
         public int OutOfStep;
         public int Failed;
+        public int HookFailed;
         public long Bytes;
         public string LastError = "";
         public float LastRequest = -100f;
@@ -127,6 +129,7 @@ internal class StateSyncService : ANetworkService
         foreach (StatePart part in StateParts.All)
         {
             m_Host[part.Name] = new HostPart();
+            part.Reset();
         }
     }
 
@@ -165,41 +168,41 @@ internal class StateSyncService : ANetworkService
             }
 
             host.NextLook = now + part.Interval;
-            JToken token;
+            System.Diagnostics.Stopwatch watch = System.Diagnostics.Stopwatch.StartNew();
+            JToken change;
+            int baseVersion;
             try
             {
-                token = part.Capture(state);
+                if (host.SendWhole || host.Version == 0)
+                {
+                    change = part.Whole(state);
+                    baseVersion = -1;
+                    host.SendWhole = false;
+                    host.Wholes++;
+                }
+                else
+                {
+                    change = part.Change(state);
+                    host.LastMs = watch.Elapsed.TotalMilliseconds;
+                    host.MaxMs = Math.Max(host.MaxMs, host.LastMs);
+                    if (change == null)
+                    {
+                        continue;
+                    }
+
+                    baseVersion = host.Version;
+                    host.Changes++;
+                }
             }
             catch (Exception e)
             {
                 LogError($"Could not read state part {part.Name}: {e}");
                 host.NextLook = now + 10f;
+                host.SendWhole = true;
                 continue;
             }
 
-            JToken change;
-            int baseVersion;
-            if (host.SendWhole || host.Sent == null)
-            {
-                change = token;
-                baseVersion = -1;
-                host.SendWhole = false;
-                host.Wholes++;
-            }
-            else
-            {
-                change = StateJson.Diff(host.Sent, token);
-                if (change == null)
-                {
-                    continue;
-                }
-
-                baseVersion = host.Version;
-                host.Changes++;
-            }
-
             host.Version++;
-            host.Sent = token;
             byte[] data = new StatePartNetworkEvent(m_NetworkDispatcher.CreatePacket(), key, part.Name, baseVersion, host.Version, change).Serialize();
             host.Bytes += data.Length;
             host.LastBytes = data.Length;
@@ -337,10 +340,11 @@ internal class StateSyncService : ANetworkService
         }
 
         SettlementState state = State();
+        object before;
         try
         {
             JToken change = JToken.Parse(changed.Json);
-            object before = part.Before(state);
+            before = part.Before(state);
             part.Apply(state, whole ? StateJson.Whole(change) : change);
             guest.Version = changed.Version;
             if (whole)
@@ -351,8 +355,6 @@ internal class StateSyncService : ANetworkService
             {
                 guest.Applied++;
             }
-
-            part.After(state, before);
         }
         catch (Exception e)
         {
@@ -364,6 +366,20 @@ internal class StateSyncService : ANetworkService
             {
                 Request(new List<string> { part.Name });
             }
+
+            return;
+        }
+
+        // The state is written: what the screen makes of it is the hook's, and a hook that fails leaves the state as it is
+        try
+        {
+            part.After(state, before);
+        }
+        catch (Exception e)
+        {
+            guest.HookFailed++;
+            guest.LastError = "hook: " + e.Message;
+            LogError($"The hook of state part {part.Name} failed (version {changed.Version}): {e}");
         }
     }
 
@@ -381,6 +397,8 @@ internal class StateSyncService : ANetworkService
                 ["wholes"] = p.Value.Wholes,
                 ["bytes"] = p.Value.Bytes,
                 ["lastBytes"] = p.Value.LastBytes,
+                ["lastMs"] = Math.Round(p.Value.LastMs, 2),
+                ["maxMs"] = Math.Round(p.Value.MaxMs, 2),
             }),
             ["guest"] = m_Guest.ToDictionary(p => p.Key, p => (object)new Dictionary<string, object>
             {
@@ -389,10 +407,13 @@ internal class StateSyncService : ANetworkService
                 ["wholes"] = p.Value.Wholes,
                 ["outOfStep"] = p.Value.OutOfStep,
                 ["failed"] = p.Value.Failed,
+                ["hookFailed"] = p.Value.HookFailed,
                 ["bytes"] = p.Value.Bytes,
                 ["lastError"] = p.Value.LastError,
             }),
-            ["missingBuildings"] = (StateParts.Find("buildingGoods") as BuildingGoodsPart)?.MissingBuildings,
+            ["objects"] = GuestObjects.Report(),
+            ["mapMembersMs"] = (StateParts.Find("world") as MapPart)?.MemberMs,
+            ["puppets"] = Session.Instance.Actors.Report(),
         };
         if (detail)
         {

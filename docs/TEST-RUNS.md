@@ -2,6 +2,33 @@
 
 What has been seen working in the running game, newest first. Two copies on one machine through the ATS_MCP harness unless a run says otherwise (`CLAUDE.md`, Testing a change).
 
+## 2026-11-30: buildings, the map, villagers (R-06, R-07, R-08)
+
+Game 1.11.5R, mod 0.1.0, Direct transport, port 7790. Host instance 2 on `MCP Test Tutorial` continuing its saved settlement (Royal Woodlands, year 3 Drizzle, 5 villagers, a woodcutters' camp, the warehouse and the hearth), guest instance 3 on `MCP Test 2`, joined at the host's menu; the host pressed Continue with the hold kept. Both copies in the background at about one frame a second (the desktop locked). Four runs: the first found the faults below, the last ran the whole check on the final build.
+
+Seen (the last run unless said):
+
+- **The start.** Every part sent whole as the guest reported the settlement loaded (the map 163 KB deflated, the buildings 1.6 KB, the actors 1.4 KB), and written: `mp_compare` equal, all 30 parts, while held.
+- **Buildings (R-06).** On the host a shelter, a second woodcutters' camp and a path of ten fields placed (`build_place`, `road_place`): each appeared on the guest as a site, its scaffolding following the host's progress, and was made again finished when the host's finished (14 made, 12 made again). The shelter demolished on the host (`build_remove`) went from the guest (8 removed with the felled trees). `buildings_list` the same on both; screenshots of both the same.
+- **The map (R-07).** The woodcutters cut the two trees of the path to a glade (`glade_path`, the camp staffed): on the guest the same trees fell with the game's animation, the glade opened (its fog gone), and its flax and deposit were shown available (3 unlocked; in the first run they stayed hidden: fixed). The host's autopause for a glade paused both. `world` equal paused.
+- **Villagers (R-08).** On both screens the same villagers walked, cut and carried at the same places, a moment apart (the guest plays them about 0.44 s behind: samples 0.26 s apart at that frame rate). Newcomers taken on the host (`pick_newcomers`: a Beaver and the settlement's first Lizard): both arrived on the guest, and its species bar added the Lizard's row (in the second run it did not: the game adds it on its race-revealed event, now raised to the views). Counts per species equal (2 Humans, 4 Beavers, 1 Lizard). **Paused, `actors` equal: every villager's position, rotation and task stack the host's.**
+- **Paused at the end**: every part this mod sends equal (objectives, calendar, goods, trends, map, buildings, actors, conditions, the clock); the 5 that differ are later items' (effects, stats, newcomers, hostility, seasonal effects: R-10, R-11).
+- **Cost on the host** (each part's look): the map 1.2 ms (the trees 0.85 ms compared by their values, the glades 0.07 ms read only when their signature changed; 20 ms once, on the look the glade opened), buildings 0.8 ms, actors 0.6 ms, trends 0.9 ms; single looks up to 38 ms for trends and actors. In the first run, before the trees were compared by their values, the map took 90 ms a second, then 30 ms with the other members read together.
+- No error or exception from this mod in either log.
+
+Found and fixed on the way:
+
+- A villager putting a good away on the guest failed: the game releases the carried item under the good its state names, which the host's state had already changed. The item is now released under the good it was.
+- The glade indicators added the glade's exploration to the guest's state when told of the opening, so the guest had it twice: they are no longer told (the host's comes with the map).
+- A failing hook made the part ask for itself whole again and again: a hook's failure is now counted apart and leaves the state as written.
+- `lastUpdate` and the task stacks were left out of the actors at first, so `actors` differed: both are sent now (a stack written as the list it is saved as).
+
+Not checked:
+
+- A building moved (no harness tool), a death, a villager leaving, automatons, traders (R-11), fire, ore and a lake or spring used up.
+- A building's panel and indicators on the guest (R-09): a camp on the guest still shows the game's "no workers" marker where the host's has workers.
+- A large late settlement (R-14): hundreds of buildings and villagers.
+
 ## 2026-11-30: one clock, the state's transport, goods (R-03, R-04, R-05)
 
 Game 1.11.5R, mod 0.1.0, Direct transport, port 7790. Host instance 2 on `MCP Test Tutorial` with its saved settlement (Royal Woodlands, Forest Map 02, year 1 Clearance at game time 305), guest instance 3 on `MCP Test 2`. The host started at its main menu, hosted, the guest joined, the host pressed Continue with the hold kept; the guest followed. The desktop was locked, so both copies ran in the background at about one frame a second (a game second took several real ones at 1x).
