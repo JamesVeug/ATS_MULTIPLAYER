@@ -44,6 +44,7 @@ internal class Session : MonoBehaviour
     public ActorSyncService Actors { get; private set; }
     public NewsSyncService News { get; private set; }
     public ActionSyncService Actions { get; private set; }
+    public PointerSyncService Pointers { get; private set; }
     public RealtimeConnectionController Connection => m_Connection;
 
     public bool InRoom => m_Layer != null && m_Layer.HasJoinedRoom;
@@ -64,6 +65,7 @@ internal class Session : MonoBehaviour
         Actors = manager.GetComponent<ActorSyncService>();
         News = manager.GetComponent<NewsSyncService>();
         Actions = manager.GetComponent<ActionSyncService>();
+        Pointers = manager.GetComponent<PointerSyncService>();
         m_Connection.RoomEndedByHost += _ =>
         {
             Tell("The host ended the session.");
@@ -162,6 +164,11 @@ internal class Session : MonoBehaviour
         if (SessionProfile.Active || SessionProfile.Changing)
         {
             return "this game is still leaving the last session";
+        }
+
+        if (hosting && Configs.Port == 0)
+        {
+            return "the setting Port When Hosting is not a number from 1024 to 65535";
         }
 
         GameState.Phase phase = GameState.Current;
@@ -340,10 +347,11 @@ internal class Session : MonoBehaviour
         try
         {
             Plugin.Log.LogInfo("[Session] No longer in a session: going back to this player's own profile.");
-            if (GameState.Current == GameState.Phase.Game)
+            if (GameState.Current is GameState.Phase.Game or GameState.Phase.WorldMap)
             {
-                // Out of the host's settlement first: the game changes profile from the main menu only (nothing is saved:
-                // a guest's game writes no save on the session profile)
+                // Out of the host's settlement or off its world map first: the game changes profile from the main menu only
+                // (the world map's views read the profile every frame, which the change destroys); nothing is saved: a
+                // guest's game writes no save on the session profile
                 await GameState.Main.LoadMenu();
                 await SessionProfile.WaitFor(() => GameState.Current == GameState.Phase.Menu, 120f);
             }

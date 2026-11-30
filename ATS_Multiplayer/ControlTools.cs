@@ -33,18 +33,32 @@ internal static class ControlTools
         Add(addTool, "configure", "Set this copy's player name, the port it hosts on, its player ID (two copies on one machine need different ports to host and different IDs), or the address the Multiplayer screen's Join field starts with ({joinAddress}); {picks}: the host's Picks setting (vote, host or anyone, as its dropdown's choices).", false,
             "{\"type\":\"object\",\"properties\":{\"name\":{\"type\":\"string\"},\"port\":{\"type\":\"integer\"},\"playerId\":{\"type\":\"string\"},\"joinAddress\":{\"type\":\"string\"}}}",
             Configure);
-        Add(addTool, "window", "Open or close the session window ({open: true|false}), as its key does.", false,
-            "{\"type\":\"object\",\"properties\":{\"open\":{\"type\":\"boolean\"}}}",
+        Add(addTool, "players", "U-04: the players panel as this game shows it (shown or hidden, its title, each player with the host's mark and the round trip, where the host is, the votes, its buttons, the latest notice); {visible: true|false} shows or hides it, as the Players Key does.", false,
+            "{\"type\":\"object\",\"properties\":{\"visible\":{\"type\":\"boolean\"}}}",
             args =>
             {
-                SessionWindow window = Session.Instance.GetComponent<SessionWindow>();
-                window.Open = Parse(args).Value<bool?>("open") ?? !window.Open;
-                return Json(new Dictionary<string, object> { ["open"] = window.Open, ["built"] = window.Built });
+                if (Parse(args).Value<bool?>("visible") is { } visible)
+                {
+                    PlayersPanel.Instance.Visible = visible;
+                }
+
+                return Json(PlayersPanel.Instance.Report());
             });
         Add(addTool, "test_host_save", "TEST AID: on the host, write the profile's progress and world map as the game does after a change (nothing is changed), so the guests are sent the world again.", false, null, TestHostSave);
         Add(addTool, "test_guest_action", "TEST AID: on a guest, try what only the host may do ({action: 'load_game' | 'save'}) and report whether it was refused.", false,
             "{\"type\":\"object\",\"properties\":{\"action\":{\"type\":\"string\"}},\"required\":[\"action\"]}",
             TestGuestAction);
+        Add(addTool, "pointers", "P-01, P-02: this game's pointer (where it is: the world map, a settlement or hidden, and its ground position) and the other players' as this game shows them (their place, position, how long ago, whether shown and where on the screen).", true, null, _ => Json(Session.Instance.Pointers.Report()));
+        Add(addTool, "test_pointer", "TEST AID (P-01, P-02): this game's pointer put at the ground position {x, y, z} (the world map's plane is z = 0, a settlement's y = 0) instead of the mouse's, sent even while the window is unfocused; {clear: true} the mouse again. Answers with pointers.", false,
+            "{\"type\":\"object\",\"properties\":{\"x\":{\"type\":\"number\"},\"y\":{\"type\":\"number\"},\"z\":{\"type\":\"number\"},\"clear\":{\"type\":\"boolean\"}}}",
+            args =>
+            {
+                JObject json = Parse(args);
+                Session.Instance.Pointers.TestPosition = json.Value<bool?>("clear") == true ? null
+                    : new Vector3(json.Value<float?>("x") ?? 0f, json.Value<float?>("y") ?? 0f, json.Value<float?>("z") ?? 0f);
+                return Json(Session.Instance.Pointers.Report());
+            });
+        Add(addTool, "embark_mirror", "W-05: the embark screen this game shows (closed, or its field, difficulty, caravan, effects and goods picked, town name) and, on a guest, the host's as last received, whether they are the same, and how many of the guest's own picks were refused.", true, null, _ => Json(EmbarkMirror.Report()));
         Add(addTool, "test_drop", "TEST AID (E-03), on a guest: its connection to the host lost as a network failure would (the socket closed without a word), and the network kept away for {seconds} (default 10). The game tries to get back in (status: recovery) and, once in, is sent the host's world and settlement again.", false,
             "{\"type\":\"object\",\"properties\":{\"seconds\":{\"type\":\"number\"}}}",
             args =>
@@ -184,6 +198,26 @@ internal static class ControlTools
                 }
 
                 return Json(new Dictionary<string, object> { ["owned"] = DlcCover.Describe(DlcCover.Owned), ["coverEnabled"] = DlcCover.Enabled, ["covering"] = DlcCover.Covering });
+            });
+        Add(addTool, "ui_scroll", "TEST AID (U-03), for looking at a long panel the harness cannot scroll: every active scroll view whose path contains {path} (default all) scrolled to {position} (0 the bottom, 1 the top), as a drag of its bar would. Answers with the paths scrolled.", false,
+            "{\"type\":\"object\",\"properties\":{\"path\":{\"type\":\"string\"},\"position\":{\"type\":\"number\"}}}",
+            args =>
+            {
+                JObject json = Parse(args);
+                string filter = json.Value<string>("path") ?? "";
+                float position = json.Value<float?>("position") ?? 0f;
+                List<string> scrolled = new List<string>();
+                foreach (UnityEngine.UI.ScrollRect scroll in UnityEngine.Object.FindObjectsOfType<UnityEngine.UI.ScrollRect>())
+                {
+                    string path = UiTree.Path(scroll.transform);
+                    if (path.Contains(filter))
+                    {
+                        scroll.verticalNormalizedPosition = Mathf.Clamp01(position);
+                        scrolled.Add(path);
+                    }
+                }
+
+                return Json(new Dictionary<string, object> { ["scrolled"] = scrolled });
             });
         Add(addTool, "ui_tree", "TEST AID, read-only: for building this mod's UI from the game's parts. {find: text} lists loaded objects (inactive too) whose path contains it; {component: type name} those with such a component; {sprites: text} the loaded sprites whose name contains it; {path} (a path as find gives) dumps that object's subtree to {depth: 3} levels with components, rects, texts and localisation keys ({inactive: true} includes switched-off children).", true,
             "{\"type\":\"object\",\"properties\":{\"find\":{\"type\":\"string\"},\"component\":{\"type\":\"string\"},\"sprites\":{\"type\":\"string\"},\"path\":{\"type\":\"string\"},\"depth\":{\"type\":\"integer\"},\"inactive\":{\"type\":\"boolean\"},\"limit\":{\"type\":\"integer\"}}}",
@@ -390,6 +424,8 @@ internal static class ControlTools
                 ["worldsLoaded"] = session.World.WorldsLoaded,
                 ["hostSettlement"] = session.IsGuest ? session.World.HostSettlement : null,
                 ["settlementsLoaded"] = session.World.SettlementsLoaded,
+                ["inPlace"] = WorldInPlace.Report(),
+                ["refusedOnTheMap"] = Patches.WorldGuest_Patches.Refused,
             },
             ["dlc"] = new Dictionary<string, object>
             {

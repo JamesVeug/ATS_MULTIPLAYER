@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Security.Cryptography;
 using System.Text;
 using Cysharp.Threading.Tasks;
@@ -73,6 +74,14 @@ internal class WorldSyncService : ANetworkService
     {
         OnPreSendPacket<WorldChangedNetworkEvent>(_ => true);
         OnReceivedPacket<WorldChangedNetworkEvent>(OnWorldChanged);
+        OnPreSendPacket<EmbarkViewNetworkEvent>(_ => true);
+        OnReceivedPacket<EmbarkViewNetworkEvent>(view =>
+        {
+            if (!m_RealtimeLayer.LocalPlayerIsHost)
+            {
+                EmbarkMirror.OnHostView(view.Json);
+            }
+        });
     }
 
     public override void OnRoomStatusChanged(IRoom Room, RoomChangeType roomChangeType)
@@ -82,6 +91,7 @@ internal class WorldSyncService : ANetworkService
         m_ChangedAt = -1f;
         m_Pending = null;
         m_SentSettlement = SettlementSyncService.SettlementKey() ?? "";
+        EmbarkMirror.Reset();
         if (roomChangeType != RoomChangeType.Left)
         {
             WorldLoaded = false;
@@ -147,6 +157,32 @@ internal class WorldSyncService : ANetworkService
         return stream.ToArray();
     }
 
+    /// <summary>W-05: the host's embark screen as it is now, to every guest (unsequenced: sent straight to them).</summary>
+    public void SendEmbarkView(string json)
+    {
+        int[] guests = m_RealtimeLayer.ActivePlayers.Where(p => !p.IsLocal).Select(p => p.ActorID).ToArray();
+        if (guests.Length > 0)
+        {
+            m_RealtimeLayer.SendCustomPacket(AtsPackets.EmbarkView, new EmbarkViewNetworkEvent(m_NetworkDispatcher.CreatePacket(), json).Serialize(), guests);
+        }
+    }
+
+    /// <summary>
+    /// W-02: the host did something on the world map that changes its progress or world in memory, without the game saving
+    /// it now (an upgrade bought, a modifier reward picked...): the guests are sent the world once it has been quiet a while
+    /// (<paramref name="settleSeconds"/> more for what finishes later, such as a world event's decision).
+    /// </summary>
+    public void HostChanged(string what, float settleSeconds = 0f)
+    {
+        if (!m_RealtimeLayer.HasJoinedRoom || !m_RealtimeLayer.LocalPlayerIsHost || SettlementSyncService.SettlementKey() != null)
+        {
+            return;
+        }
+
+        Log($"The host's world changed ({what}): sending it once it is quiet.");
+        m_ChangedAt = Time.realtimeSinceStartup + settleSeconds;
+    }
+
     /// <summary>The host's game wrote one of its profile's saves: its world or progress changed.</summary>
     public void HostSaved(string fileName)
     {
@@ -172,6 +208,9 @@ internal class WorldSyncService : ANetworkService
 
     private void LateUpdate()
     {
+        // W-05: the host's embark screen, sent; or shown on a guest
+        EmbarkMirror.Tick();
+
         if (!m_RealtimeLayer.HasJoinedRoom || !m_RealtimeLayer.LocalPlayerIsHost)
         {
             m_ChangedAt = -1f;
@@ -327,6 +366,16 @@ internal class WorldSyncService : ANetworkService
         if (settlement.Length > 0 && settlement == SettlementSyncService.SettlementKey() && !Loading)
         {
             Log($"Already in the host's settlement {settlement}: nothing to load.");
+            HostPhase = hostPhase;
+            HostSettlement = settlement;
+            WorldLoaded = true;
+            return;
+        }
+
+        // W-02: on the world map with the host there too, the host's change written in place, with no reload
+        if (!Loading && m_Pending == null && WorldInPlace.TryApply(files, hostPhase, settlement))
+        {
+            SessionProfile.WriteFiles(files); // a later reload (a refused action, a rejoin) reads the newest
             HostPhase = hostPhase;
             HostSettlement = settlement;
             WorldLoaded = true;
@@ -582,6 +631,38 @@ internal readonly struct WorldChangedNetworkEvent : INetworkEvent
             writer.Write(RawLength);
             writer.Write(Packed.Length);
             writer.Write(Packed);
+        }
+
+        return stream.ToArray();
+    }
+}
+
+/// <summary>W-05: what the host's embark screen shows (<see cref="EmbarkMirror.View"/> as JSON). The latest only: not sequenced.</summary>
+internal readonly struct EmbarkViewNetworkEvent : INetworkEvent
+{
+    public PacketCodes PacketCode => AtsPackets.EmbarkView;
+
+    public readonly Packet Packet;
+    public readonly string Json;
+
+    public EmbarkViewNetworkEvent(Packet packet, BinaryReader reader)
+    {
+        Packet = packet;
+        Json = reader.ReadString();
+    }
+
+    public EmbarkViewNetworkEvent(Packet packet, string json)
+    {
+        Packet = packet;
+        Json = json ?? "";
+    }
+
+    public byte[] Serialize()
+    {
+        using MemoryStream stream = new MemoryStream();
+        using (BinaryWriter writer = new BinaryWriter(stream, Encoding.UTF8, true))
+        {
+            writer.Write(Json ?? "");
         }
 
         return stream.ToArray();

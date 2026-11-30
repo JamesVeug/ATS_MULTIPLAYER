@@ -48,9 +48,9 @@ public class Plugin : BaseUnityPlugin
         RealtimeManager manager = CreateRealtimeManager();
 
         gameObject.AddComponent<Session>().Init(manager);
-        gameObject.AddComponent<SessionWindow>();
+        gameObject.AddComponent<PlayersPanel>();
         gameObject.AddComponent<MenuDoor>();
-        Log.LogInfo($"Multiplayer {PLUGIN_VERSION} loaded: {Configs.WindowKey} opens the session window.");
+        Log.LogInfo($"Multiplayer {PLUGIN_VERSION} loaded: {Configs.WindowKey} shows and hides the players in a session.");
     }
 
     private void Update()
@@ -112,6 +112,9 @@ public class Plugin : BaseUnityPlugin
             // A guest's actions, asked of the host (C-01)
             new(AtsPackets.ActionRequest, Authority.Everyone, SequencedType.None),
             new(AtsPackets.ActionAnswer, Authority.OnlyHost, SequencedType.None),
+            // Beside each other: pointers (P-01, P-02) and the host's embark screen (W-05), each the latest only
+            new(AtsPackets.Pointer, Authority.Everyone, SequencedType.None),
+            new(AtsPackets.EmbarkView, Authority.OnlyHost, SequencedType.None),
         };
         dispatcher.PacketDatabase = packets;
 
@@ -123,6 +126,7 @@ public class Plugin : BaseUnityPlugin
         root.AddComponent<ActorSyncService>();
         root.AddComponent<NewsSyncService>();
         root.AddComponent<ActionSyncService>();
+        root.AddComponent<PointerSyncService>();
         return manager;
     }
 

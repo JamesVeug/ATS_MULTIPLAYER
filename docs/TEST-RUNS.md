@@ -2,6 +2,33 @@
 
 What has been seen working in the running game, newest first. Two copies on one machine through the ATS_MCP harness unless a run says otherwise (`CLAUDE.md`, Testing a change).
 
+## 2026-12-01: beside each other (P-01, P-02, W-02, W-03, W-05, U-03, U-04)
+
+Game 1.11.5R, mod 0.1.0, Direct transport, port 7777. Host instance 2 on `MCP Test Tutorial` (its Marshlands settlement abandoned to reach the world map; level raised to 4 with the console's `meta.level 4` to buy upgrades), guest instance 3 on `MCP Test 2`. Five runs (fixes between them). Pointers placed with the new test aid `test_pointer` (on one machine only one copy has the focus, and the harness moves no mouse); the embark screen through the harness's `embark_open`, `embark_set`, `embark_cancel`; the Mods tab looked at with the new test aid `ui_scroll`.
+
+Seen:
+
+- **W-02, the host's world map in place.** The host's level raised to 4 (170 values) and, later, two upgrades bought in the Smoldering City (Dim Square, Brass Forge: Food Stockpiles 46 → 28 → 10) and a modifier reward picked (Supply Package): each on the guest's world map in place, the world map never reloaded (worlds loaded stayed 1), the world hashes equal, the guest's Smoldering City showing the upgrades bought and the same currencies. From the third run the host sends its world after the purchase and the pick by itself (they do not save).
+- **W-03.** On the guest: buying Dim Square refused, "Only the host can buy an upgrade in the Smoldering City."; picking a modifier reward refused; the world unchanged on both.
+- **W-05, the host's embark screen.** The host opened a Marshlands field: the guest's game opened the same field's screen. The host chose Pioneer, the second caravan, Eggs and three villagers, and named the town Twin Fires: the guest's screen showed the same (screenshot). The guest's own unpick and difficulty refused, "Only the host can choose the embark goods and effects: you see the host's choices.", the host's picks still shown. The host's Cancel closed the guest's screen.
+- **P-01, P-02, pointers.** Each copy's pointer on the other's world map at the same ground point, a dot in the player's colour with the name; in a new settlement by the hearth the same (screenshots). The name first drew too faint (an outline over a thin font): now on the game's tooltip frame.
+- **U-04, the session on screen.** The players panel on the game's tooltip frame at the top right, on the world map and in the settlement: "Multiplayer: you host at 192.168.68.108:7777", each player in their pointer's colour, "(host)", "(you)", the guest's round trip (0 to 6 ms here); "Guest joined the session." and "Guest left the session." as notices. The host hosted from the world map's menu ("Host a session"); in a session that button reads Close the session on the host and Leave the session on the guest, above Save & Quit in the game's own style (screenshot), in the world map's menu and the settlement's game menu. The guest's Leave the session in the settlement's menu and its Save & Quit in the world map's menu each took it home: "Left the session. You are back on your own profile."
+- **U-03, the settings.** The Mods tab's Multiplayer section: Your Name, Host Address, Port When Hosting, Guests May Pause, Picks, Players Key, Trace Logging, in that order; no player ID (screenshot).
+
+Found and fixed on the way:
+
+- **The settings' first key had an apostrophe** ("Host's Address"), which BepInEx refuses: the plugin did not load. Now "Host Address".
+- **The pointers did not draw**: made on Unity's Default layer under the game's canvas, whose camera draws only its own layer. Now on the canvas's layer, beside the game's indicators (under its popups).
+- **The host's embark screen did not reach the guests**: sent through the framework's broadcast, which for an unsequenced packet only handled it locally. Now sent straight to each guest, as the other host packets.
+- **The players panel warned as a scene unloaded** (`?.` on a destroyed Unity object): Unity's own null check now.
+- **A guest leaving from the world map changed profile there**, and the world map's own views (its rewards popup, pointer, currencies bar, seals HUD) read the destroyed profile for a frame: five errors in the guest's log. The game changes profile from the main menu only: a guest leaving goes there first now, from the world map as from a settlement. A last run (join, leave from the world map): no error but the game's own at start, no warning from this mod.
+
+Not checked:
+
+- A real mouse (the pointers followed a test aid), the Players Key pressed, more than two players, a round trip over a real network.
+- A daily or training expedition, a tutorial, a world event's decision, a deed or a seal contract refused on a guest (each guarded where it is pressed, as the upgrade is; none pressed in a run).
+- In both logs at the start, the game's own `MenuMapGenerator.SetUpCamera` error (as before).
+
 ## 2026-12-01: the end, and back (E-01 to E-03)
 
 Game 1.11.5R, mod 0.1.0, Direct transport, port 7777. Host instance 2 on `MCP Test Tutorial`, guest instance 3 on `MCP Test 2`. Two runs (a fix between them). Settlements: the host's Royal Woodlands (Forest Map 04) continued and won, then two new ones embarked by the host in the Marshlands (Map 01, abandoned; Map 03, kept). The end through the harness's tools on either copy (`test_force {win}`, `settlement_abandon`, `result_status`, `result_continue`, `settlement_save_quit`, `game_quit`), a drop with the new test aid `test_drop`. The guest's own profile folder was hashed before the run and after each step.

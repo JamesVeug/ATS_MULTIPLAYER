@@ -617,6 +617,14 @@ internal static class StateJson
             return new UnityEngine.Vector2Int(int.Parse(parts[0].Trim(), CultureInfo.InvariantCulture), int.Parse(parts[1].Trim(), CultureInfo.InvariantCulture));
         }
 
+        if (keyType == typeof(UnityEngine.Vector3Int))
+        {
+            // W-02: the world map's fields, towns, modifiers, events and seals, "(x, y, z)"
+            string[] parts = name.Trim('(', ')', ' ').Split(',');
+            return new UnityEngine.Vector3Int(int.Parse(parts[0].Trim(), CultureInfo.InvariantCulture), int.Parse(parts[1].Trim(), CultureInfo.InvariantCulture),
+                int.Parse(parts[2].Trim(), CultureInfo.InvariantCulture));
+        }
+
         return TypeDescriptor.GetConverter(keyType).ConvertFromInvariantString(name);
     }
 }

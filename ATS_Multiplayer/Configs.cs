@@ -1,4 +1,6 @@
 using System;
+using System.IO;
+using BepInEx;
 using BepInEx.Configuration;
 using UnityEngine.InputSystem;
 
@@ -9,7 +11,7 @@ internal static class Configs
 {
     private static ConfigEntry<string> s_PlayerName;
     private static ConfigEntry<string> s_PlayerId;
-    private static ConfigEntry<int> s_Port;
+    private static ConfigEntry<string> s_Port;
     private static ConfigEntry<string> s_JoinAddress;
     private static ConfigEntry<Key> s_WindowKey;
     private static ConfigEntry<bool> s_TraceLogging;
@@ -34,10 +36,11 @@ internal static class Configs
         set => s_PlayerId.Value = value;
     }
 
+    /// <summary>The port to host on, or 0 when the setting is not a port (the Mods tab's field takes any text).</summary>
     public static int Port
     {
-        get => s_Port.Value;
-        set => s_Port.Value = value;
+        get => int.TryParse(s_Port.Value?.Trim(), out int port) && port is >= 1024 and <= 65535 ? port : 0;
+        set => s_Port.Value = value.ToString();
     }
 
     public static string JoinAddress
@@ -77,17 +80,22 @@ internal static class Configs
 
     public static void Bind(ConfigFile config)
     {
-        s_PlayerName = config.Bind("Multiplayer", "Player Name", "Player", "Your name in a session.");
-        s_PlayerId = config.Bind("Multiplayer", "Player Id", "", "This install's player ID. Made on the first start; leave it as it is.");
-        s_Port = config.Bind("Direct", "Port", 7777, new ConfigDescription("The port a session hosted here listens on (UDP).", new AcceptableValueRange<int>(1024, 65535)));
-        s_JoinAddress = config.Bind("Direct", "Join Address", "127.0.0.1:7777", "The host's address the session window joins: its address on the network, with the port.");
+        // U-03: the API's Mods tab shows each entry by its key, in the order bound here, with its description as the
+        // tooltip; a value range shows as a slider and a list as a dropdown. So: keys a player reads as labels, in the order
+        // a player needs them (joining, then hosting, then the host's rules), and no range on the port.
+        s_PlayerName = config.Bind("Multiplayer", "Your Name", "Player", "Your name in a session: the others see it beside your pointer and in the player list.");
+        s_JoinAddress = config.Bind("Multiplayer", "Host Address", "127.0.0.1:7777", "The address of the host you join: their computer's address on the network, with the port (like 192.168.1.20:7777). The Multiplayer screen starts with it.");
+        s_Port = config.Bind("Multiplayer", "Port When Hosting", "7777", "When you host: the port the others join on (a number from 1024 to 65535; open it on your router to play over the internet).");
         s_GuestsControlSpeed = config.Bind("Multiplayer", "Guests May Pause", false, "When you host: the other players may pause the settlement and change its speed too.");
         s_Picks = config.Bind("Multiplayer", "Picks", PicksVote, new ConfigDescription(
             "When you host: who chooses the cornerstones, blueprints, newcomers and orders. A majority vote of every player (your vote breaks a tie), you alone, or anyone (the first to choose).",
             new AcceptableValueList<string>(PicksVote, PicksHost, PicksAnyone)));
-        s_WindowKey = config.Bind("Multiplayer", "Window Key", Key.F8, "Opens and closes the session window (None: only the strip at the top right does).");
-        s_TraceLogging = config.Bind("Debug", "Trace Logging", false, "Log every packet and every refused save.");
+        s_WindowKey = config.Bind("Multiplayer", "Players Key", Key.F8, "Shows and hides the list of players in a session.");
+        s_TraceLogging = config.Bind("Debug", "Trace Logging", false, "For a bug report: log every message between the games.");
 
+        // Who a player is to the host, whatever name they use: kept in a file of its own, out of the Mods tab (nothing to set)
+        ConfigFile identity = new ConfigFile(Path.Combine(Paths.ConfigPath, "ATS.Multiplayer.Identity.cfg"), true);
+        s_PlayerId = identity.Bind("Identity", "Player Id", "", "This install's player ID. Made on the first start; leave it as it is.");
         if (string.IsNullOrWhiteSpace(s_PlayerId.Value))
         {
             s_PlayerId.Value = Guid.NewGuid().ToString("N");

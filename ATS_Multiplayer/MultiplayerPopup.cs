@@ -304,7 +304,7 @@ internal class MultiplayerPopup : Popup
         bool fresh = session.Notice.Length > 0 && Time.realtimeSinceStartup - session.NoticeAt < 60f;
         if (session.Busy)
         {
-            m_Status.text = SessionWindow.StatusLine(session);
+            m_Status.text = PlayersPanel.StatusLine(session);
         }
         else if (fresh)
         {

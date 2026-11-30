@@ -52,6 +52,12 @@ internal static class AtsPackets
     /// <summary>E-01, E-02: the host's answer to its settlement's result screen: keep playing or back to the world map (to the guests).</summary>
     public const PacketCodes SettlementEnd = (PacketCodes)163;
 
+    /// <summary>P-01, P-02: where a player's pointer is (unreliable, to every other player).</summary>
+    public const PacketCodes Pointer = (PacketCodes)164;
+
+    /// <summary>W-05: the host's embark screen as it is now: closed, or the field and its picks (to the guests).</summary>
+    public const PacketCodes EmbarkView = (PacketCodes)165;
+
     /// <summary>The service that carries the host's profile (progress and world map) to a guest.</summary>
     public const ANetworkService.ServiceTypes WorldSyncService = (ANetworkService.ServiceTypes)100;
 
@@ -72,4 +78,7 @@ internal static class AtsPackets
 
     /// <summary>C-01: guests' actions as requests the host does or refuses.</summary>
     public const ANetworkService.ServiceTypes ActionSyncService = (ANetworkService.ServiceTypes)106;
+
+    /// <summary>P-01, P-02: every player's pointer on the others' screens.</summary>
+    public const ANetworkService.ServiceTypes PointerSyncService = (ANetworkService.ServiceTypes)107;
 }
