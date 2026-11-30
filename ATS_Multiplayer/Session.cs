@@ -206,7 +206,7 @@ internal class Session : MonoBehaviour
 
             if (m_Sync.Phase == SessionSyncService.JoinPhase.Failed)
             {
-                Tell($"Could not join: {m_Sync.FailReason}");
+                Tell($"Could not join: {m_Sync.FailReason.TrimEnd('.')}.");
                 return Result.Failure(-1, m_Sync.FailReason);
             }
 
@@ -255,6 +255,12 @@ internal class Session : MonoBehaviour
         // The session's profile belongs to being a guest in a room. Out of the room with nothing under way (the host
         // left, a join failed after the profile changed, a recovery gave up): back to the player's own profile.
         bool stranded = SessionProfile.Active && !InRoom && !Busy && !m_Connection.IsRecovering && !SessionProfile.Changing && !m_ReturningHome && !m_World.Loading;
+
+        // A join that failed after the host's snapshot but before the profile changed: the player's own DLCs again
+        if (!InRoom && !SessionProfile.Active && !SessionProfile.Changing && !m_World.Loading && !m_Connection.IsRecovering)
+        {
+            DlcCover.End();
+        }
         if (InRoom)
         {
             m_ReturnFailed = false;

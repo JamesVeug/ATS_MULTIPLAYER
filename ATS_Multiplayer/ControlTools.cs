@@ -45,6 +45,23 @@ internal static class ControlTools
         Add(addTool, "test_guest_action", "TEST AID: on a guest, try what only the host may do ({action: 'load_game' | 'save'}) and report whether it was refused.", false,
             "{\"type\":\"object\",\"properties\":{\"action\":{\"type\":\"string\"}},\"required\":[\"action\"]}",
             TestGuestAction);
+        Add(addTool, "test_dlc", "TEST AID: both copies run on one Steam account, so they own the same DLCs. {owned: 'None' | 'Frogs' | 'Bats' | 'All'} makes this game's store answer as if it owned those ('real': what it owns), as the store's answer at start would; {cover: false} turns the host's DLC cover off on a guest (true: on again). Set it at the menu, on the player's own profile, and put it back before going home: the game's own profile load takes fewer DLCs than its profile had for a downgrade.", false,
+            "{\"type\":\"object\",\"properties\":{\"owned\":{\"type\":\"string\"},\"cover\":{\"type\":\"boolean\"}}}",
+            args =>
+            {
+                JObject json = Parse(args);
+                if (json.Value<string>("owned") is { } owned)
+                {
+                    DlcCover.TestSetOwned(owned == "real" ? null : (Eremite.Model.DLCType)Enum.Parse(typeof(Eremite.Model.DLCType), owned, true));
+                }
+
+                if (json.Value<bool?>("cover") is { } cover)
+                {
+                    DlcCover.Enabled = cover;
+                }
+
+                return Json(new Dictionary<string, object> { ["owned"] = DlcCover.Describe(DlcCover.Owned), ["coverEnabled"] = DlcCover.Enabled, ["covering"] = DlcCover.Covering });
+            });
         Add(addTool, "ui_tree", "TEST AID, read-only: for building this mod's UI from the game's parts. {find: text} lists loaded objects (inactive too) whose path contains it; {component: type name} those with such a component; {sprites: text} the loaded sprites whose name contains it; {path} (a path as find gives) dumps that object's subtree to {depth: 3} levels with components, rects, texts and localisation keys ({inactive: true} includes switched-off children).", true,
             "{\"type\":\"object\",\"properties\":{\"find\":{\"type\":\"string\"},\"component\":{\"type\":\"string\"},\"sprites\":{\"type\":\"string\"},\"path\":{\"type\":\"string\"},\"depth\":{\"type\":\"integer\"},\"inactive\":{\"type\":\"boolean\"},\"limit\":{\"type\":\"integer\"}}}",
             args =>
@@ -193,7 +210,7 @@ internal static class ControlTools
         Dictionary<string, object> status = new Dictionary<string, object>
         {
             ["version"] = Plugin.PLUGIN_VERSION,
-            ["build"] = SessionSyncService.LocalBuild,
+            ["build"] = BuildIdentity.Local().Report(),
             ["phase"] = GameState.Current.ToString(),
             ["profile"] = profiles != null ? profiles.GetProfileDisplayName() : null,
             ["onSessionProfile"] = SessionProfile.Active,
@@ -222,7 +239,7 @@ internal static class ControlTools
             {
                 ["phase"] = session.Sync.Phase.ToString(),
                 ["failReason"] = session.Sync.FailReason,
-                ["hostBuild"] = session.Sync.HostBuild,
+                ["hostBuild"] = session.Sync.HostIdentity?.Report(),
                 ["snapshotsSent"] = session.Sync.SnapshotsSent,
                 ["joinsRefused"] = session.Sync.JoinsRefused,
             },
@@ -234,6 +251,19 @@ internal static class ControlTools
                 ["hostPhase"] = session.IsGuest ? session.World.HostPhase.ToString() : null,
                 ["worldsSent"] = session.World.WorldsSent,
                 ["worldsLoaded"] = session.World.WorldsLoaded,
+            },
+            ["dlc"] = new Dictionary<string, object>
+            {
+                ["owned"] = DlcCover.Describe(DlcCover.Owned),
+                ["host"] = DlcCover.Host is { } host ? DlcCover.Describe(host) : null,
+                ["covering"] = DlcCover.Covering,
+                ["coverEnabled"] = DlcCover.Enabled,
+                ["answers"] = GameState.Meta?.DLCsService is { } dlcs ? new Dictionary<string, object>
+                {
+                    ["Frogs"] = dlcs.HasDLC(Eremite.Model.DLCType.Frogs),
+                    ["Bats"] = dlcs.HasDLC(Eremite.Model.DLCType.Bats),
+                } : null,
+                ["downgradePopupWaiting"] = GameState.Meta?.DLCsService?.DowngradeTask.Value != null,
             },
             ["world"] = WorldSyncService.Fingerprint(),
             ["menu"] = new Dictionary<string, object>

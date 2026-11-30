@@ -5,7 +5,10 @@
 #
 #   mp_start [host-profile] [guest-profile]   quit both, build and deploy the mod, start the host on the world map
 #                                             (default 'MCP Test Tutorial') and the guest at the main menu ('MCP Test 2'),
-#                                             and give them names, ports and player IDs
+#                                             and give them names, ports and player IDs. MP_GUEST_PLUGINS (a JSON list of
+#                                             plugin folders) gives the guest other mods than the host, for W-06's check:
+#                                             MP_GUEST_PLUGINS='["ATS_API_Devs-API","ATS_Control","ATS_Multiplayer","JamesGames-EverythingsMoveable"]'
+#                                             MP_PORT (default 7777) is the host's port, and the guest's Join field's
 #   mp_host <tool> ['<json>']                 call one of the mod's tools on the host (status, host, leave, test_host_save...)
 #   mp_guest <tool> ['<json>']                the same on the guest (status, join '{"address":"127.0.0.1:7777"}', leave...)
 #   mp_line host|guest                        one line of status
@@ -73,8 +76,9 @@ mp_start() {
    mp_quit >/dev/null 2>&1
    dotnet build "$MP_ROOT/ATS_Multiplayer/ATS_Multiplayer.csproj" -c Release -p:DeployToGame=true 2>&1 | grep -E " error |Build succeeded"
    "$ATS_MCP_ROOT/scripts/mcp.sh" game_quickstart "{\"instance\": 2, \"only_plugins\": $MP_PLUGINS, \"profile\": \"$host\", \"timeout\": 400}" | grep -E "^phase|isError|did not"
-   "$ATS_MCP_ROOT/scripts/mcp.sh" game_quickstart "{\"instance\": 3, \"only_plugins\": $MP_PLUGINS, \"profile\": \"$guest\", \"stay_in_menu\": true, \"timeout\": 400}" | grep -E "^phase|isError|did not")
-  mp_host configure '{"name":"Host","port":7777,"playerId":"host-0001"}' >/dev/null
-  mp_guest configure '{"name":"Guest","port":7778,"playerId":"guest-0001"}' >/dev/null
+   "$ATS_MCP_ROOT/scripts/mcp.sh" game_quickstart "{\"instance\": 3, \"only_plugins\": ${MP_GUEST_PLUGINS:-$MP_PLUGINS}, \"profile\": \"$guest\", \"stay_in_menu\": true, \"timeout\": 400}" | grep -E "^phase|isError|did not")
+  local port="${MP_PORT:-7777}"
+  mp_host configure "{\"name\":\"Host\",\"port\":$port,\"playerId\":\"host-0001\"}" >/dev/null
+  mp_guest configure "{\"name\":\"Guest\",\"port\":$((port + 1)),\"playerId\":\"guest-0001\",\"joinAddress\":\"127.0.0.1:$port\"}" >/dev/null
   mp_line host; mp_line guest
 }

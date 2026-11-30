@@ -58,7 +58,10 @@ internal class SessionSyncService : ANetworkService
     public string FailReason { get; private set; }
 
     /// <summary>The host's build, from its snapshot (a guest).</summary>
-    public string HostBuild { get; private set; }
+    public BuildIdentity HostIdentity { get; private set; }
+
+    // Why the host's snapshot says this game cannot play with it (set as the snapshot's part is applied)
+    private string m_HostMismatch;
 
     public SnapshotTransfer.Receiver Transfer { get; private set; }
 
@@ -73,9 +76,6 @@ internal class SessionSyncService : ANetworkService
     // Bumped on every join and leave, so a step of an earlier join that finishes late does nothing
     private int m_RoomGeneration;
 
-    /// <summary>What must match between two games in a room: this mod's version and the game's.</summary>
-    public static string LocalBuild => Plugin.PLUGIN_VERSION + " / game " + Application.version;
-
     protected override void StartListeningForPackets()
     {
         OnPreSendPacket<RequestSyncNetworkEvent>(_ => true);
@@ -88,12 +88,24 @@ internal class SessionSyncService : ANetworkService
 
     public override void GetSyncPacketData(BinaryWriter writer)
     {
-        writer.Write(LocalBuild);
+        BuildIdentity.Local().Write(writer);
     }
 
+    /// <summary>
+    /// The host's build: this game checks it too (W-06), and takes the host's DLCs for the session. Applied before the
+    /// world, whose load the DLCs must already answer.
+    /// </summary>
     public override bool SyncUsingPacketDataFromHost(BinaryReader reader)
     {
-        HostBuild = reader.ReadString();
+        BuildIdentity.TryRead(reader, out BuildIdentity host);
+        HostIdentity = host;
+        m_HostMismatch = BuildIdentity.Mismatch(host, BuildIdentity.Local());
+        if (m_HostMismatch != null)
+        {
+            return false;
+        }
+
+        DlcCover.Begin(host.DLCs);
         return true;
     }
 
@@ -169,7 +181,7 @@ internal class SessionSyncService : ANetworkService
         {
             using (BinaryWriter writer = new BinaryWriter(stream, Encoding.UTF8, true))
             {
-                writer.Write(LocalBuild);
+                BuildIdentity.Local().Write(writer);
             }
 
             request = stream.ToArray();
@@ -299,13 +311,15 @@ internal class SessionSyncService : ANetworkService
         {
             if (!service.SyncUsingPacket(part))
             {
-                Fail($"the host's snapshot for {service.GetType().Name} could not be applied");
+                Fail(service == this && m_HostMismatch != null
+                    ? "this game cannot play with the host: " + m_HostMismatch
+                    : $"the host's snapshot for {service.GetType().Name} could not be applied");
                 return;
             }
         }
 
         Phase = JoinPhase.LoadingWorld;
-        Log($"Every service has the host's snapshot (the host runs {HostBuild}). Waiting for the world map to load.");
+        Log($"Every service has the host's snapshot (the host runs {HostIdentity}). Waiting for the world map to load.");
         FinishWhenWorldLoaded(m_RoomGeneration).Forget();
     }
 
@@ -350,28 +364,27 @@ internal class SessionSyncService : ANetworkService
         }
 
         IPlayer joiner = request.Packet.OriginalSender ?? request.Packet.Sender;
-        string theirs = "";
-        try
+        BuildIdentity theirs = null;
+        if (request.Data != null && request.Data.Length > 0)
         {
-            if (request.Data != null && request.Data.Length > 0)
-            {
-                using BinaryReader reader = new BinaryReader(new MemoryStream(request.Data), Encoding.UTF8);
-                theirs = reader.ReadString();
-            }
-        }
-        catch (Exception)
-        {
-            theirs = "";
+            using BinaryReader reader = new BinaryReader(new MemoryStream(request.Data), Encoding.UTF8);
+            BuildIdentity.TryRead(reader, out theirs);
         }
 
-        if (theirs != LocalBuild)
+        // W-06: the same mod, game and other mods; the DLCs are the host's for everyone (DlcCover)
+        BuildIdentity ours = BuildIdentity.Local();
+        string mismatch = BuildIdentity.Mismatch(ours, theirs);
+        if (mismatch != null)
         {
-            string reason = $"the host runs {LocalBuild}, you run {(theirs.Length > 0 ? theirs : "an unknown version")}: everyone in a session needs the same versions";
-            Refuse(request.Packet, joiner, reason);
+            Refuse(request.Packet, joiner, mismatch);
             return;
         }
 
-        Log($"{joiner.Name} asked for the snapshot.");
+        Log($"{joiner.Name} asked for the snapshot ({theirs}).");
+        if ((ours.DLCs & ~theirs.DLCs) != 0)
+        {
+            Log($"{joiner.Name}'s game lacks {DlcCover.Describe(ours.DLCs & ~theirs.DLCs)}: it shows this game's DLCs for the session.");
+        }
         SendSnapshotTo(request.Packet, joiner, m_RoomGeneration).Forget();
     }
 

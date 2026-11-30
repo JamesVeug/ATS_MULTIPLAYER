@@ -6,11 +6,11 @@ A BepInEx 5 mod, early work in progress. The aim: one settlement that every play
 
 ## Trying it
 
-Everyone needs the same version of the game and of this mod.
+Everyone needs the same version of the game, of this mod and of every other mod: a guest whose mods differ is told which ones and cannot join. The DLCs are the host's: a guest who does not own one sees it in the host's world for as long as they play together.
 
-1. Start the game. At the main menu or on the world map, press the **Multiplayer** strip at the top right (or F8).
-2. **The host** types a name, presses **Host a session**, and tells the others the address the window shows (the host's address on the network, with the port, like `192.168.1.20:7777`). Over the internet the host's router must forward that port (UDP) to the host's computer, and the others use the host's public address.
-3. **A guest** types a name and the host's address and presses **Join the session**. After a loading screen the guest is on the host's world map, with the host's progress.
+1. Start the game. The main menu has a **Multiplayer** card beside Play.
+2. **The host** presses it, types a name, presses **Host** and tells the others the address the screen shows (the host's address on the network, with the port, like `192.168.1.20:7777`). The host's game goes to its world map. Over the internet the host's router must forward that port (UDP) to the host's computer, and the others use the host's public address.
+3. **A guest** presses Multiplayer, types a name and the host's address, and presses **Join**. After a loading screen the guest is on the host's world map, with the host's progress. If the join fails, the screen says why.
 
 A guest can look at everything (fields, the embark screen, the Smoldering City) but only the host embarks or ends the cycle. A guest's own game is not touched: nothing is saved while in a session, and leaving (or the host closing the session) brings the guest back to their own profile as they left it.
 

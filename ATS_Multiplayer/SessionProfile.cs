@@ -98,6 +98,8 @@ internal static class SessionProfile
     /// <summary>Changes back to the player's own profile. True at once when the game is not on the session's.</summary>
     public static async UniTask<bool> Exit()
     {
+        // The player's own profile loads with the player's own DLCs
+        DlcCover.End();
         if (!Active)
         {
             return true;

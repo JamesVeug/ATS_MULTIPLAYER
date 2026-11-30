@@ -2,6 +2,22 @@
 
 What has been seen working in the running game, newest first. Two copies on one machine through the ATS_MCP harness unless a run says otherwise (`CLAUDE.md`, Testing a change).
 
+## 2026-11-30: who may join (W-06)
+
+Game 1.11.5R, mod 0.1.0, Direct transport, port 7790. Host instance 2 on `MCP Test Tutorial` (on its world map), guest instance 3 on `MCP Test 2` (at the menu). The Steam account owns both DLCs (Keepers of the Stone, `Frogs`; Nightwatchers, `Bats`), so both copies do.
+
+Seen:
+
+- **A different mod list refused.** The guest started with one more real mod (`JamesGames-EverythingsMoveable` 1.1.0, through `MP_GUEST_PLUGINS`), the host with the API only. The guest pressed Multiplayer and Join: the host refused it, and the guest's screen said "Could not join: the host refused the join: the other mods differ (only you have ATS_EverythingsMoveable 1.1.0): everyone in a session needs the same mods." Join could be pressed again. The host counted one refused join. (The first run said the same in other words; reworded and seen again.)
+- **A guest without the host's DLCs.** Both copies restarted with the same mods. On the guest, `test_dlc {owned: "None"}` made the store answer as if it owned no DLC: the game's own check answered false for both on its own profile. Joined by the buttons: the host's log said the guest's game lacked Frogs and Bats; the guest's said it showed the host's DLCs, lent both. On the host's world map the guest's game answered true for both, **no DLC downgrade** (the game's popup never came up, no "downgrade detected" in the log), and the world hash was the host's (`f2c4d37de8e80d2c`).
+- **Back home.** The test aid put the store's real answer back, the guest left: on its own profile, its own DLCs, no downgrade, its own world (`650a5add484b94ce`).
+
+Not checked:
+
+- A real player who lacks a DLC (one Steam account owns both): the test aid sets the flag the store's answer sets at start, so the game's code is the same from there, but the store's own answer was not varied.
+- What a guest without a DLC sees of it on screen (only the game's answers were read), and a settlement with DLC content (none is shared yet).
+- A different game version or mod build refused: the same code as the mod list, not run.
+
 ## 2026-11-30: the Multiplayer card and screen (U-01, U-02)
 
 Game 1.11.5R, mod 0.1.0, Direct transport. Both copies started at the main menu: host instance 2 on `MCP Test Tutorial`, guest instance 3 on `MCP Test 2`. Port 7790 (7777 was held by a Tales of the Shire copy again); the guest's Join field set to `127.0.0.1:7790` beforehand (`configure {joinAddress}`), the only tool used besides pressing buttons.
