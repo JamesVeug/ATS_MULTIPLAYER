@@ -21,6 +21,7 @@ The items are in the order to do them. Each is about one session's work and ends
 | Not voted | Glade event decisions and trader deals are ordinary actions: any player does them and the host applies the first. |
 | Seeing each other | The player list, and each player's pointer with their name on the world map and in the settlement. Action notices and chat are not in the milestone. |
 | DLC | The host's DLC covers its guests for the session, if the game can show DLC content to a player who does not own it; if it cannot, the join is refused for a missing DLC. |
+| Default connection (2026-12-01) | Steam for players whenever Steam runs in their game; the host's address otherwise (a copy from another store) and for the tests here. The Multiplayer screen changes it at once. (It was my assumption: Address until a join over Steam has been seen.) No release before Q-02 has seen a join over Steam. |
 
 ## Assumptions (mine: say so to change one)
 
@@ -30,7 +31,6 @@ The items are in the order to do them. Each is about one session's work and ends
 - Each player keeps their own camera, selection and game options. Options that feed the simulation (default camp mode, automatic payments, order tracking...) are the host's.
 - The late-game special buildings (building upgrades, ports, altars, seals, the black market, shrines, the perk crafter, the DLC's poro) are the host's to operate in the milestone: a guest sees them and what they do, and is told they are not shared yet. Sharing them comes after.
 - The cycle's end on the world map reloads the map for the guests, as the host's own game does.
-- The **Connection** setting is Steam for players whenever Steam runs in their game (N-04, 2026-12-01: the item's "Steam for players"); the address otherwise (a copy from another store) and for the tests here. It was: Address until a join over Steam has been seen. No release before Q-02 has seen that join.
 
 ## What the game's code says (read 2026-11-30, game 1.11.5R)
 
