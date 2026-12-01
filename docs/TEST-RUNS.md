@@ -15,6 +15,19 @@ The harness moved to `UNITY_BUILD_MCP`'s `ats` branch (worktree `C:\GitProjects\
 | `mp_harness guest key_press '{"key": "F8"}'` twice | `players_menu`: closed, then open ("Players: 2 in the session", Host and Guest), then closed again: the Players Key read through the Input System |
 | Found and fixed in the core | A press in a window without focus: the Input System's default disables the keyboard there; the press now ignores focus and puts the game's setting back after |
 
+## 2026-12-01: the chat on every screen, and what the players choose (P-05)
+
+Game 1.11.5R, mod 0.1.0, Direct transport, port 7790. Host instance 2 on `MCP Test Tutorial` (its saved Royal Woodlands settlement), guest instance 3 on `MCP Test 2`. Cornerstone picks opened on the host with the console's `effect.cornerstones`; picks made with the harness's `pick_cornerstone` (the guest's with `{force: true}`), the host's Picks setting changed with `configure {picks}`. Two builds: the first drew the chat under the game's windows (below).
+
+Seen:
+
+- **The main menu**: the host waiting in its main menu, the guest's line shown in the host's chat there (screenshot).
+- **A vote** (majority): "A vote on the cornerstone is open" on both; the guest's vote and its change on the host only ("Guest voted on the cornerstone: Lost in the Wilds.", "Guest changed their vote on the cornerstone: From the Ashes."); the host's vote on the guest only ("Host voted on the cornerstone: Peasant Supplies."); the result on both with the count, "The vote on the cornerstone: Peasant Supplies (From the Ashes 1, Peasant Supplies 1)." (a tie, the host's choice), the winner first since the second build ("Lost in the Wilds (Lost in the Wilds 2)").
+- **Anyone**: "Guest chose From the Ashes as the cornerstone." on the host. **Only the host**: "Host chose Generous Gifts as the cornerstone." and "Host declined the cornerstone." on the guest. Every part equal after each pick.
+- **Over the game's windows**: in the first build the chat's own canvas fell to the "Default" sorting layer, under the settlement's "HUD" layer, so the cornerstone window and its dark blend covered it. Now on the scene canvas's layer: the chat, its frame and two lines typed while the guest's cornerstone window was open drawn over the window (screenshot).
+
+Not seen: blueprints', newcomers' and orders' votes and picks (the same code; none waited), a third player, a game window other than the cornerstone's over the chat.
+
 ## 2026-12-01: the special buildings shared (C-13), action notices and chat (P-04), the open sessions' list (N-05)
 
 Game 1.11.5R, mod 0.1.0. Host instance 2 on `MCP Test Tutorial` (its saved Royal Woodlands settlement, year 1), guest instance 3 on `MCP Test 2`, port 7790 (a Tales of the Shire copy ran beside them). Three builds: the second after the first run found the list asking the wrong port and the notices reaching the guests twice, the third for the chat's place on the world map. The special buildings were made on the host with the test aid `test_spawn_building` after unlocking them by console (`building.unlock`): a black market, a shrine (Manorial Court), a poro (Giant Fluffbeak), a perk crafter (Cornerstone Forge), the altar and a port; a finished Woodcutters' Camp with the console's camps' upgrades effect for an upgrade. The guest's actions went through the game's own handlers (`test_call` on the panels and buildings: the black market's offer slot and popup, the shrine's effects panel, the poro's need slot, the forge's popup and building, the port's goods and rewards panels and building, the altar's service), with C-13's new `test_call` arguments (a member path of the target, races, an upgrade's goods picker).

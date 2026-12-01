@@ -12,7 +12,8 @@ using UnityEngine.UI;
 namespace ATS_Multiplayer;
 
 /// <summary>
-/// P-04: the chat on screen, in a session on the world map and in the settlement: the latest lines at the bottom left
+/// P-04: the chat on screen, in a session on every screen (the main menu, the world map, the settlement; P-05), drawn over
+/// the game's popups so it stays readable while a pick's window is open: the latest lines at the bottom left
 /// (each player's name in their pointer's colour, the action notices in a paler ink), fading after a while, and a text
 /// field the Chat Key opens. Enter sends the line and closes the field, Esc closes it. While the field has the keyboard the
 /// game's own keys are locked, as the game locks them for its own text fields. Made of the game's parts, like the players
@@ -95,7 +96,7 @@ internal class ChatWindow : MonoBehaviour
     private static bool InSession(out Session session)
     {
         session = Session.Instance;
-        return session != null && session.InRoom && GameState.Current is GameState.Phase.WorldMap or GameState.Phase.Game;
+        return session != null && session.InRoom && GameState.Current is GameState.Phase.Menu or GameState.Phase.WorldMap or GameState.Phase.Game;
     }
 
     private void Update()
@@ -280,6 +281,12 @@ internal class ChatWindow : MonoBehaviour
     private bool EnsureBuilt()
     {
         Canvas canvas = GameState.Main?.AppServices?.BlackboardService?.MainCanvas.Value;
+        if (canvas == null && GameState.Current == GameState.Phase.Menu)
+        {
+            // The main menu's own canvas (the Multiplayer card's)
+            canvas = GameObject.Find("MainMenuCanvas")?.GetComponent<Canvas>();
+        }
+
         if (canvas == null)
         {
             return false;
@@ -307,11 +314,17 @@ internal class ChatWindow : MonoBehaviour
     {
         TMP_FontAsset font = Find<TMP_FontAsset>("Iowan") ?? TMP_Settings.defaultFontAsset;
 
-        // Under the game's popups, at the bottom left above the game's own corner
+        // At the bottom left above the game's own corner, over the game's popups (a canvas of its own sorted on top: a
+        // pick's window and its dark blend stay under it, so the players can talk while they choose)
         m_Root = new GameObject("MultiplayerChat", typeof(RectTransform));
         m_Root.layer = canvas.gameObject.layer;
         m_Root.transform.SetParent(canvas.transform, false);
-        m_Root.transform.SetSiblingIndex(Math.Min(canvas.transform.childCount - 1, 8));
+        Canvas onTop = m_Root.AddComponent<Canvas>();
+        onTop.overrideSorting = true;
+        // On the scene canvas's own sorting layer ("HUD" in a settlement): an overriding canvas otherwise takes "Default", under it
+        onTop.sortingLayerID = canvas.sortingLayerID;
+        onTop.sortingOrder = 30000;
+        m_Root.AddComponent<GraphicRaycaster>();
         RectTransform rect = (RectTransform)m_Root.transform;
         rect.anchorMin = rect.anchorMax = rect.pivot = new Vector2(0f, 0f);
         rect.anchoredPosition = new Vector2(14f, 230f);

@@ -152,8 +152,16 @@ internal static class Votes
             }
         }
 
-        if (!IsHost || Mode != PickMode.Vote || Session.Instance.Players().Count < 2 || !FromPlayer())
+        if (!IsHost || Session.Instance.Players().Count < 2 || !FromPlayer())
         {
+            return true;
+        }
+
+        if (Mode != PickMode.Vote)
+        {
+            // P-05: the host's own choice, when it is not a vote, told to the others
+            IPlayer me = Session.Instance.Layer.GetLocalPlayer();
+            ChatService.Instance?.HostTell(Chose(me?.Name, kind, slot, option), me?.ActorID ?? -1, me?.ActorID ?? -1, false);
             return true;
         }
 
@@ -256,6 +264,24 @@ internal static class Votes
         return option;
     }
 
+    /// <summary>P-05: an option as a notice says it: its name, or what declining, rerolling or seeing more does.</summary>
+    private static string Choice(string kind, int slot, string option) => option switch
+    {
+        "decline" => "decline",
+        "reroll" => "reroll",
+        "extend" => "see more",
+        _ => Label(kind, slot, option),
+    };
+
+    /// <summary>P-05: a player's pick in words ("Guest chose Lumber Mill as the blueprint", "Host rerolled the cornerstone").</summary>
+    private static string Chose(string name, string kind, int slot, string option) => option switch
+    {
+        "decline" => $"{name ?? "Someone"} declined {What(kind)}.",
+        "reroll" => $"{name ?? "Someone"} rerolled {What(kind)}.",
+        "extend" => $"{name ?? "Someone"} asked to see more for {What(kind)}.",
+        _ => $"{name ?? "Someone"} chose {Label(kind, slot, option)} as {What(kind)}.",
+    };
+
     // ---- the host ----
 
     public static void RegisterHostHandlers()
@@ -270,21 +296,34 @@ internal static class Votes
                 case PickMode.HostOnly:
                     return "only the host chooses now (the host's setting)";
                 case PickMode.Anyone:
-                    return Choose(kind, slot, args.Value<string>("key"), option);
+                    return ChooseAndTell(asker, kind, slot, args.Value<string>("key"), option);
                 default:
                     return asker == null ? "no one asked" : Cast(asker.ActorID, kind, slot, args.Value<string>("key"), option, out string problem) ? null : problem;
             }
         });
 
-        ActionSyncService.Handle("pick", args =>
+        ActionSyncService.Handle("pick", (args, asker) =>
         {
             if (Configs.Picks == PickMode.HostOnly)
             {
                 return "only the host chooses now (the host's setting)";
             }
 
-            return Choose(args.Value<string>("kind"), args.Value<int>("slot"), args.Value<string>("key"), args.Value<string>("option"));
+            return ChooseAndTell(asker, args.Value<string>("kind"), args.Value<int>("slot"), args.Value<string>("key"), args.Value<string>("option"));
         });
+    }
+
+    /// <summary>P-05: a guest's pick applied (anyone), and who chose what told to the others (the chooser's game knows).</summary>
+    private static string ChooseAndTell(IPlayer asker, string kind, int slot, string key, string option)
+    {
+        string words = Chose(asker?.Name, kind, slot, option);
+        string problem = Choose(kind, slot, key, option);
+        if (problem == null)
+        {
+            ChatService.Instance?.HostTell(words, asker?.ActorID ?? -1, asker?.ActorID ?? -1, false);
+        }
+
+        return problem;
     }
 
     /// <summary>Anyone: the choice applied at once if its pick is still open (the first stands).</summary>
@@ -312,7 +351,16 @@ internal static class Votes
         {
             vote = new Vote { Kind = kind, Slot = slot, Key = key };
             s_Votes[key] = vote;
-            NewsSyncService.PublishOwn($"A vote on {What(kind)} is open: choose in its window.", Eremite.Services.Monitors.AlertSeverity.Info);
+            ChatService.Instance?.HostTell($"A vote on {What(kind)} is open: choose in its window.", -1, -1, true);
+        }
+
+        bool changed = vote.Choices.TryGetValue(voter, out (string option, float at) before);
+        if (!changed || before.option != option)
+        {
+            // P-05: each player's vote told to the others (the voter's game says it to its player)
+            string name = Session.Instance.Players().FirstOrDefault(p => p.ActorID == voter)?.Name ?? "Someone";
+            string choice = Choice(kind, slot, option);
+            ChatService.Instance?.HostTell(changed ? $"{name} changed their vote on {What(kind)}: {choice}." : $"{name} voted on {What(kind)}: {choice}.", voter, voter, false);
         }
 
         vote.Choices[voter] = (option, Time.unscaledTime);
@@ -410,9 +458,12 @@ internal static class Votes
             : vote.Choices.TryGetValue(host, out (string option, float at) hostChoice) && tied.Any(g => g.Key == hostChoice.option) ? hostChoice.option
             : tied.OrderBy(g => g.Min(c => c.Value.at)).First().Key;
         string label = Label(vote.Kind, vote.Slot, winner);
+        // P-05: the count in words, before the pick it names is applied and gone
+        string tally = string.Join(", ", counted.OrderByDescending(g => g.Count()).ThenBy(g => g.Key == winner ? 0 : 1).Select(g => $"{Choice(vote.Kind, vote.Slot, g.Key)} {g.Count()}"));
         string problem = Apply(vote.Kind, vote.Slot, winner);
         s_Last = $"{vote.Kind}: {winner} ({most} of {vote.Choices.Count}){(problem != null ? ": " + problem : "")}";
-        NewsSyncService.PublishOwn(problem == null ? $"The vote on {What(vote.Kind)}: {label}." : $"The vote on {What(vote.Kind)} chose {label}, but {problem}.", Eremite.Services.Monitors.AlertSeverity.Info);
+        // P-05: the result and the count, on every game's chat and news (each its own)
+        ChatService.Instance?.HostTell(problem == null ? $"The vote on {What(vote.Kind)}: {label} ({tally})." : $"The vote on {What(vote.Kind)} chose {label}, but {problem}.", -1, -1, true);
     }
 
     /// <summary>A choice applied on the host with the game's own code, as its popup applies it.</summary>

@@ -20,7 +20,7 @@ A guest can look at everything (fields, the embark screen, the Smoldering City) 
 
 **Seeing each other**: every player's pointer shows on the others' screens with their name, on the world map and in the settlement. In the settlement you also see what the others are doing, in their colour: a frame round the building they have selected, the building they are about to place (its footprint, edged in red where it cannot go), a red frame round what their remove tool points at, and their circle while they mark or unmark trees.
 
-**Chat**: press Enter on the world map or in a settlement, type a line and press Enter to send it to the others (Esc closes the box). The chat at the bottom left also tells you what the others do in the settlement ("Guest placed a building: Woodcutters' Camp"), and so does the game's news.
+**Chat**: press Enter in a session (in the main menu, on the world map or in a settlement, even with a window open), type a line and press Enter to send it to the others (Esc closes the box). The chat at the bottom left also tells you what the others do in the settlement ("Guest placed a building: Woodcutters' Camp") and what they choose: each player's vote on a cornerstone, blueprint, newcomers or order, the result of the vote, and a pick made without a vote. The game's news says the same.
 
 **The Players menu** (F8, or **Players** in the game menu on the world map and in a settlement): every player in the session, where they are (world map, settlement, loading), how long they have been in and their delay to the host. The host has **Kick** beside each other player (pressed twice): that player goes back to their own profile, told why, and may join again. The menu also shows or hides the box at the top right.
 

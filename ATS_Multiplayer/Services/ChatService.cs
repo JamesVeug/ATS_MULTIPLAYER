@@ -134,7 +134,7 @@ internal class ChatService : ANetworkService
     /// </summary>
     public void HostNotice(IPlayer asker, string kind, JObject args, string label)
     {
-        if (!m_RealtimeLayer.LocalPlayerIsHost || asker == null || string.IsNullOrEmpty(label) || kind == "vote")
+        if (!m_RealtimeLayer.LocalPlayerIsHost || asker == null || string.IsNullOrEmpty(label) || kind is "vote" or "pick")
         {
             return;
         }
@@ -156,11 +156,35 @@ internal class ChatService : ANetworkService
 
         m_LastHostNotice = (text, now, count);
         string shown = count > 1 ? $"{text} (x{count})" : text;
-        Show(shown, asker.ActorID, count > 1);
-        int[] others = Others(asker.ActorID);
+        Send(shown, asker.ActorID, asker.ActorID, count > 1, false);
+    }
+
+    /// <summary>
+    /// P-05, the host: a notice of its own making (a vote opened, cast or decided, a pick), shown here and on every game but
+    /// <paramref name="exceptActor"/>'s (-1: every game). <paramref name="always"/>: shown even with Action Notices off
+    /// (what the whole session decides).
+    /// </summary>
+    public void HostTell(string text, int fromActor, int exceptActor, bool always)
+    {
+        if (!m_RealtimeLayer.HasJoinedRoom || !m_RealtimeLayer.LocalPlayerIsHost || string.IsNullOrEmpty(text))
+        {
+            return;
+        }
+
+        Send(text, fromActor, exceptActor, false, always);
+    }
+
+    private void Send(string text, int fromActor, int exceptActor, bool again, bool always)
+    {
+        if (exceptActor != m_RealtimeLayer.LocalPlayerActorID)
+        {
+            Show(text, fromActor, again, always);
+        }
+
+        int[] others = Others(exceptActor);
         if (others.Length > 0)
         {
-            m_RealtimeLayer.SendCustomPacket(AtsPackets.ActionNotice, new ActionNoticeNetworkEvent(m_NetworkDispatcher.CreatePacket(), asker.ActorID, shown, count > 1).Serialize(), others);
+            m_RealtimeLayer.SendCustomPacket(AtsPackets.ActionNotice, new ActionNoticeNetworkEvent(m_NetworkDispatcher.CreatePacket(), fromActor, text, again, always).Serialize(), others);
         }
 
         m_NoticesSent++;
@@ -174,14 +198,14 @@ internal class ChatService : ANetworkService
         }
 
         m_NoticesReceived++;
-        Show(notice.Text, notice.Actor, notice.Again);
+        Show(notice.Text, notice.Actor, notice.Again, notice.Always);
     }
 
     /// <summary>A notice shown here: the chat, and the settlement's news (a count again replaces the line in the chat).</summary>
-    private void Show(string text, int actor, bool again)
+    private void Show(string text, int actor, bool again, bool always)
     {
         m_LastNotice = text;
-        if (!Configs.ActionNotices)
+        if (!always && !Configs.ActionNotices)
         {
             return;
         }
@@ -298,20 +322,25 @@ internal readonly struct ActionNoticeNetworkEvent : INetworkEvent
     /// <summary>The same notice again, counted: it replaces the last line rather than adding one.</summary>
     public readonly bool Again;
 
+    /// <summary>Shown even with Action Notices off: what the whole session decides (a vote's opening and result).</summary>
+    public readonly bool Always;
+
     public ActionNoticeNetworkEvent(Packet packet, BinaryReader reader)
     {
         Packet = packet;
         Actor = reader.ReadInt32();
         Text = reader.ReadString();
         Again = reader.ReadBoolean();
+        Always = reader.ReadBoolean();
     }
 
-    public ActionNoticeNetworkEvent(Packet packet, int actor, string text, bool again)
+    public ActionNoticeNetworkEvent(Packet packet, int actor, string text, bool again, bool always)
     {
         Packet = packet;
         Actor = actor;
         Text = text ?? "";
         Again = again;
+        Always = always;
     }
 
     public byte[] Serialize()
@@ -322,6 +351,7 @@ internal readonly struct ActionNoticeNetworkEvent : INetworkEvent
             writer.Write(Actor);
             writer.Write(Text);
             writer.Write(Again);
+            writer.Write(Always);
         }
 
         return stream.ToArray();
