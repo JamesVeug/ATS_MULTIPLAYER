@@ -1,6 +1,7 @@
 #!/bin/bash
 # Two copies of Against the Storm on this machine, for the multiplayer mod's checks, in Git Bash: `source scripts/dev.sh`.
-# It drives the ATS_MCP harness (its repository beside this one: ATS_MCP_ROOT), whose instance 2 is the host and
+# It drives the Against the Storm harness (UNITY_BUILD_MCP's ats branch, its worktree beside this one: ATS_MCP_ROOT; was
+# ATS_MCP, retired 2026-12-01), whose instance 2 is the host and
 # instance 3 the guest, each on a test profile of the harness's, with only the API, the harness and this mod loaded.
 #
 #   mp_start [host-profile] [guest-profile]   quit both, build and deploy the mod, start the host on the world map
@@ -14,7 +15,7 @@
 #   mp_line host|guest                        one line of status
 #   mp_wait host|guest <text> [seconds]       poll the status line until it contains <text>
 #   mp_shot host|guest                        a screenshot's path
-#   mp_harness host|guest <tool> ['<json>']   any ATS_MCP tool on that copy
+#   mp_harness host|guest <tool> ['<json>']   any harness tool on that copy
 #   mp_compare                                R-01: the host's and the guest's settlements, part by part (exit 0 when equal)
 #   mp_snapshot host|guest <file>             that copy's settlement fingerprints into a file, to compare later
 #   mp_compare_files <file> <file>            two such files compared (R-02: a guest against its own load)
@@ -24,7 +25,7 @@
 #   mp_checks                                 R-13: the guest's checks of its parts against the host's (passed, skipped, repairs) and R-12's news
 #   mp_quit                                   quit both cleanly (each player's profile stays the one the game opens next)
 
-ATS_MCP_ROOT="${ATS_MCP_ROOT:-/c/GitProjects/ATS_MCP}"
+ATS_MCP_ROOT="${ATS_MCP_ROOT:-/c/GitProjects/UNITY_BUILD_MCP-ats}"
 MP_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 MP_PLUGINS='["ATS_API_Devs-API","ATS_Control","ATS_Multiplayer"]'
 

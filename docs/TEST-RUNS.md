@@ -2,6 +2,19 @@
 
 What has been seen working in the running game, newest first. Two copies on one machine through the ATS_MCP harness unless a run says otherwise (`CLAUDE.md`, Testing a change).
 
+
+## 2026-12-01 — H-04 (the TOTS mod's backlog): the harness from UNITY_BUILD_MCP's ats branch
+
+The harness moved to `UNITY_BUILD_MCP`'s `ats` branch (worktree `C:\GitProjects\UNITY_BUILD_MCP-ats`) on a core shared with Tales of the Shire's; `scripts/dev.sh` now drives it (`ATS_MCP_ROOT`). ATS_Control built there and deployed.
+
+| Check | Seen |
+|---|---|
+| The bridge's tools | The same 133 names as ATS_MCP's, then 134 with the core's `key_press` |
+| `mp_start` (MP_HOST_MENU=true), `mp_host host`, `mp_guest join 127.0.0.1:7777` | The guest on the host's world map (world `5e2938b377ce697f`, level 5, year 3), "Joined Host's session" |
+| `mp_compare` | Exit 0 (no settlement on either) |
+| `mp_harness guest key_press '{"key": "F8"}'` twice | `players_menu`: closed, then open ("Players: 2 in the session", Host and Guest), then closed again: the Players Key read through the Input System |
+| Found and fixed in the core | A press in a window without focus: the Input System's default disables the keyboard there; the press now ignores focus and puts the game's setting back after |
+
 ## 2026-12-01: the special buildings shared (C-13), action notices and chat (P-04), the open sessions' list (N-05)
 
 Game 1.11.5R, mod 0.1.0. Host instance 2 on `MCP Test Tutorial` (its saved Royal Woodlands settlement, year 1), guest instance 3 on `MCP Test 2`, port 7790 (a Tales of the Shire copy ran beside them). Three builds: the second after the first run found the list asking the wrong port and the notices reaching the guests twice, the third for the chat's place on the world map. The special buildings were made on the host with the test aid `test_spawn_building` after unlocking them by console (`building.unlock`): a black market, a shrine (Manorial Court), a poro (Giant Fluffbeak), a perk crafter (Cornerstone Forge), the altar and a port; a finished Woodcutters' Camp with the console's camps' upgrades effect for an upgrade. The guest's actions went through the game's own handlers (`test_call` on the panels and buildings: the black market's offer slot and popup, the shrine's effects panel, the poro's need slot, the forge's popup and building, the port's goods and rewards panels and building, the altar's service), with C-13's new `test_call` arguments (a member path of the target, races, an upgrade's goods picker).

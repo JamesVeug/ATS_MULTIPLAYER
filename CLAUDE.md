@@ -42,7 +42,7 @@ A repository of its own (`C:\GitProjects\UnityRealtimeNetworkService`, github.co
 
 ## Game code
 
-The game's code (ILSpy output, game 1.11.5R) is in the harness's repository: `C:\GitProjects\ATS_MCP\Decompiled\Assembly-CSharp\`, one file per type, a folder per namespace. Copyrighted: never commit it or copy game code into the plugin. **Read the game's implementation before writing a patch.** `ATS_MCP\CLAUDE.md` (Game code) is the short tour: `MainController` (app services, scene loads: 0 menu, 1 settlement, 3 world map), `MetaController` (the profile's services: `MetaStateService`, `WorldStateService`, `GameSaveService`), `WorldController` (the world map's), `GameController` (a settlement's).
+The game's code (ILSpy output, game 1.11.5R) is in the harness's worktree: `C:\GitProjects\UNITY_BUILD_MCP-ats\Decompiled\Assembly-CSharp\` (git-ignored there; the retired `C:\GitProjects\ATS_MCP` has the same copy), one file per type, a folder per namespace. Copyrighted: never commit it or copy game code into the plugin. **Read the game's implementation before writing a patch.** `ATS_MCP\CLAUDE.md` (Game code) is the short tour: `MainController` (app services, scene loads: 0 menu, 1 settlement, 3 world map), `MetaController` (the profile's services: `MetaStateService`, `WorldStateService`, `GameSaveService`), `WorldController` (the world map's), `GameController` (a settlement's).
 
 ## How it works
 
@@ -83,7 +83,7 @@ The game's code (ILSpy output, game 1.11.5R) is in the harness's repository: `C:
 
 ## Testing a change
 
-Two copies of the game on one machine, driven through the ATS_MCP harness (`C:\GitProjects\ATS_MCP`; read its `CLAUDE.md` first). `source scripts/dev.sh` (Git Bash; its header lists the helpers):
+Two copies of the game on one machine, driven through the Against the Storm harness: `UNITY_BUILD_MCP`'s `ats` branch, worktree `C:\GitProjects\UNITY_BUILD_MCP-ats` (read its `CLAUDE.md` first; it was `ATS_MCP` until 2026-12-01, now read-only). `source scripts/dev.sh` (Git Bash; its header lists the helpers):
 
 ```
 mp_start                                       # quit both, build + deploy, host copy on the world map, guest copy at the menu
