@@ -68,6 +68,18 @@ internal static class WorldGuest_Patches
     [HarmonyPostfix]
     private static void BoughtIronmanUpgrade() => HostDid("an upgrade bought");
 
+    // ---- the cycle's end ----
+
+    /// <summary>
+    /// The host's cycle ended: its new world map is built in memory and nothing is saved until later, so the guests were
+    /// left on the old map until the host's next save (found 2026-12-01). Raised by the game once the new map's fields are
+    /// built (<c>WorldMap.RegenerateMapAsync</c>); sent once quiet, after the animation's last second. A guest's own cycle
+    /// end is refused where its calendar's button is pressed (<see cref="SessionProfile_Patches"/>).
+    /// </summary>
+    [HarmonyPatch(typeof(Eremite.WorldMap.WorldMap), nameof(Eremite.WorldMap.WorldMap.CallCycleEndEvent))]
+    [HarmonyPostfix]
+    private static void CycleEnded() => HostDid("the cycle ended", 2f);
+
     // ---- modifier rewards ----
 
     /// <summary>Opened by itself as the map loads when rewards wait: the host's to pick, not shown on a guest.</summary>
