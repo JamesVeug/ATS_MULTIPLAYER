@@ -2,6 +2,19 @@
 
 What has been seen working in the running game, newest first. Two copies on one machine through the ATS_MCP harness unless a run says otherwise (`CLAUDE.md`, Testing a change).
 
+## 2026-12-01: a guest's recipe priority and ingredients through the game's clicks; the host's cycle end
+
+Game 1.11.5R, mod 0.1.0, Direct transport. Host instance 2 on `MCP Test Tutorial`, guest instance 3 on `MCP Test 2`, ATS_MCP at 467e323 (its `recipe_set` now presses the building panel's plus and minus and the ingredients menu instead of writing the recipe's state: Q-01's harness gap).
+
+Seen:
+
+- **Recipe priority from the guest** through the game's own panel clicks: a Crude Workstation's planks to 3 (one press) and back to 0 (three presses), a Small Foragers' Camp's vegetables (a gatherers' hut, the other panel) to 2 and 1: seven presses, each asked of the host (`guest_actions`: `recipePrio` 7), host and guest the same after each.
+- **Ingredients from the guest**: Stone allowed for bricks, Reeds allowed and Plant Fibre switched off for fabric: three clicks in the ingredients menu, each asked of the host (`ingredient` 3), the same on both. The host's own click (Stone off) reached the guest. The guest's checks repaired nothing (0).
+
+Found, not fixed:
+
+- **The host's cycle end does not reach a guest by itself.** The host's cycle had run out (year 33 of 32), so its calendar's end of cycle was pressed (`world_cycle_end`) with the guest on the world map: the host had the new map (year 0) at once, the guest kept the old one (year 33) for over two minutes. The host sends its world after its game saves and after W-03's actions, and the game wrote nothing at the cycle's end; after `test_host_save` the guest loaded the new cycle through the menu (fingerprints equal). Never seen before (the cycle's end had only been refused on a guest).
+
 ## 2026-12-01: the milestone run over the address (Q-01)
 
 Game 1.11.5R, mod 0.1.0, the Direct transport (Connection: Address), port 7777. Host instance 2 on `MCP Test Tutorial` (its unfinished Marshlands settlement abandoned first, a test profile), guest instance 3 on `MCP Test 2`. Picks on the default, Majority vote. The host acted through the harness; the guest through the harness with `{force: true}` (its session profile is not a test profile), so the shared actions went the guest's way: asked of the host, done by it. No console command and no test aid changed the settlement; `test_call` only pressed game buttons the harness has no tool for (the game menu, the trade routes popup).
