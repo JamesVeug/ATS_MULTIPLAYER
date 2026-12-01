@@ -1025,10 +1025,10 @@ internal static class StateParts
         new MapPart(),
         new BuildingsPart(),
         new ActorsPart(),
-        // R-10: the effects in force, and what they keep
+        // R-10: the effects in force, and what they keep (the effects made in the settlement first: C-13, their models)
+        new DynamicEffectsPart(),
         new EffectsPart(),
         new FieldPart(nameof(SettlementState.hookedEffects), 1f),
-        new FieldPart(nameof(SettlementState.dynamicEffects), 1f),
         new FieldPart(nameof(SettlementState.buildingsEffects), 1f),
         new CornerstonesPart(),
         new FieldPart(nameof(SettlementState.seasonalEffects), 1f),
@@ -1048,6 +1048,9 @@ internal static class StateParts
         new FieldPart(nameof(SettlementState.conditions), 2f),
         // V-01: the host's Picks setting and its open votes
         new VotesPart(),
+        // C-13: the altar's offerings and pick, the seal's effects
+        new AltarPart(),
+        new FieldPart(nameof(SettlementState.sealGame), 2f),
     };
 
     public static StatePart Find(string name) => All.FirstOrDefault(p => p.Name == name);

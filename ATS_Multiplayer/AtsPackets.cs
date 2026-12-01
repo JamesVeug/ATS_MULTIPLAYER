@@ -64,6 +64,12 @@ internal static class AtsPackets
     /// <summary>P-03: what a player is doing in a settlement: selected, harvest circle, plan, remove target (unreliable, to every other player).</summary>
     public const PacketCodes Activity = (PacketCodes)167;
 
+    /// <summary>P-04: what a guest did, as the host did it for them (the host to the other games).</summary>
+    public const PacketCodes ActionNotice = (PacketCodes)168;
+
+    /// <summary>P-04: a player's line of chat (to every other player).</summary>
+    public const PacketCodes Chat = (PacketCodes)169;
+
     /// <summary>The service that carries the host's profile (progress and world map) to a guest.</summary>
     public const ANetworkService.ServiceTypes WorldSyncService = (ANetworkService.ServiceTypes)100;
 
@@ -90,4 +96,7 @@ internal static class AtsPackets
 
     /// <summary>U-05: where each player is, and the host's removal of a player.</summary>
     public const ANetworkService.ServiceTypes RosterService = (ANetworkService.ServiceTypes)108;
+
+    /// <summary>P-04: the chat, and the notices of what the guests do.</summary>
+    public const ANetworkService.ServiceTypes ChatService = (ANetworkService.ServiceTypes)109;
 }

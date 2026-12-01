@@ -14,6 +14,9 @@ internal static class Configs
     private static ConfigEntry<string> s_Port;
     private static ConfigEntry<string> s_JoinAddress;
     private static ConfigEntry<Key> s_WindowKey;
+    private static ConfigEntry<Key> s_ChatKey;
+    private static ConfigEntry<bool> s_ListSession;
+    private static ConfigEntry<bool> s_ActionNotices;
     private static ConfigEntry<bool> s_TraceLogging;
     private static ConfigEntry<bool> s_GuestsControlSpeed;
     private static ConfigEntry<string> s_Picks;
@@ -64,6 +67,19 @@ internal static class Configs
     }
 
     public static Key WindowKey => s_WindowKey.Value;
+
+    /// <summary>P-04: the key that opens the chat's text field in a session.</summary>
+    public static Key ChatKey => s_ChatKey.Value;
+
+    /// <summary>N-05: the session this game hosts is in the open sessions' list (Steam: everyone's; the address: the local network's).</summary>
+    public static bool ListSession
+    {
+        get => s_ListSession.Value;
+        set => s_ListSession.Value = value;
+    }
+
+    /// <summary>P-04: show what the other players do (the host's notices of their actions).</summary>
+    public static bool ActionNotices => s_ActionNotices.Value;
 
     /// <summary>V-01, the host's: who chooses the cornerstones, blueprints, newcomers and orders in a session.</summary>
     /// <summary>The Picks setting by its choice's words, or by vote, host or anyone.</summary>
@@ -136,11 +152,14 @@ internal static class Configs
         s_RoomName = config.Bind("Multiplayer", "Room Name", "", "On Steam, when you host: your room's name, which the others type to join (empty: a random one, shown when you host).");
         s_JoinRoom = config.Bind("Multiplayer", "Room To Join", "", "On Steam: the name of the host's room you join. The Multiplayer screen starts with it.");
         s_RoomPassword = config.Bind("Multiplayer", "Room Password", "", "The session's password. When you host: the others must give it to join (empty: anyone with the address or the room's name may join). When you join: the one you give. It is never sent, only a proof of it.");
+        s_ListSession = config.Bind("Multiplayer", "List My Session", true, "When you host: your session is in the Multiplayer screen's list of open sessions (on Steam for every player of the mod, on the address for your local network), with your name and whether it has a password. Off: the others join by the room's name or your address only.");
         s_GuestsControlSpeed = config.Bind("Multiplayer", "Guests May Pause", false, "When you host: the other players may pause the settlement and change its speed too.");
         s_Picks = config.Bind("Multiplayer", "Picks", PicksVote, new ConfigDescription(
             "When you host: who chooses the cornerstones, blueprints, newcomers and orders. A majority vote of every player (your vote breaks a tie), you alone, or anyone (the first to choose).",
             new AcceptableValueList<string>(PicksVote, PicksHost, PicksAnyone)));
         s_WindowKey = config.Bind("Multiplayer", "Players Key", Key.F8, "Opens the Players menu in a session: every player, where they are, and (when you host) Kick.");
+        s_ChatKey = config.Bind("Multiplayer", "Chat Key", Key.Enter, "Opens the chat in a session: type a line for the other players, Enter sends it, Esc closes.");
+        s_ActionNotices = config.Bind("Multiplayer", "Action Notices", true, "In a session: say in the chat and the news what the other players do in the settlement (\"Guest placed a building: Woodcutters' Camp\").");
         s_TraceLogging = config.Bind("Debug", "Trace Logging", false, "For a bug report: log every message between the games.");
 
         // Who a player is to the host, whatever name they use: kept in a file of its own, out of the Mods tab (nothing to set)

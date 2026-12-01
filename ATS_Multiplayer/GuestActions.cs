@@ -38,7 +38,7 @@ internal static partial class GuestActions
         public Type[] Parameters;
         /// <summary>What the player did, as a guest is told it ("switch a recipe on or off").</summary>
         public string Words;
-        /// <summary>The backlog item that shares it (C-02 to C-12, V-01 to V-05); none when it is shared now.</summary>
+        /// <summary>The backlog item that shares it (C-02 to C-13, V-01 to V-05); none when it is shared now.</summary>
         public string Item;
         /// <summary>The request for the host, from the call's instance and arguments; null: refused on a guest.</summary>
         public Func<object, object[], (string kind, JObject args)> Request;
@@ -106,32 +106,9 @@ internal static partial class GuestActions
 
         // ---- C-02 to C-04: asked of the host, added by the static constructor (GuestActions.Construction.cs, GuestActions.Workers.cs) ----
 
-        // ---- the rest of the audit: refused on a guest, by name, until the item named shares it ----
-        R("Eremite.Buildings.UpgradableBuilding", "Upgrade", "upgrade a building", "C-12"),
-        R("Eremite.Buildings.Port", "LockDecision", "send an expedition", "C-12"),
-        R("Eremite.Buildings.Port", "CancelDecision", "cancel an expedition", "C-12"),
-        R("Eremite.Buildings.Port", "AcceptRewards", "take an expedition's rewards", "C-12"),
-        R("Eremite.Buildings.Port", "ChangeLevel", "change an expedition", "C-12"),
-        R("Eremite.Buildings.UI.Ports.PortRewardsPickPanel", "OnCategoryChanged", "change an expedition", "C-12"),
-        R("Eremite.Buildings.UI.Ports.PortBaseGoodsPanel", "OnGoodChanged", "change an expedition's goods", "C-12"),
-        R("Eremite.Services.AltarService", "Pick", "take an altar's effect", "C-12"),
-        R("Eremite.Services.AltarService", "Switch", "change the altar's offerings", "C-12"),
-        R("Eremite.Services.AltarService", "SwitchVillagersAllowed", "change the altar's offerings", "C-12"),
-        R("Eremite.Services.GameSealService", "CompletePart", "complete a seal's part", "C-12"),
-        R("Eremite.Buildings.UI.Seals.PartSlot", "OnTrackToggleClicked", "track a seal's part", "C-12"),
-        R("Eremite.Buildings.BlackMarket", "Buy", "buy at the black market", "C-12"),
-        R("Eremite.Buildings.BlackMarket", "BuyOnCredit", "buy at the black market", "C-12"),
-        R("Eremite.Buildings.BlackMarket", "Reroll", "reroll the black market", "C-12"),
-        R("Eremite.Buildings.Shrine", "UseEffect", "use a shrine", "C-12"),
-        R("Eremite.Buildings.PerkCrafter", "ChangeHook", "change a crafted perk", "C-12"),
-        R("Eremite.Buildings.PerkCrafter", "ChangePositive", "change a crafted perk", "C-12"),
-        R("Eremite.Buildings.PerkCrafter", "ChangeNegative", "change a crafted perk", "C-12"),
-        R("Eremite.Buildings.PerkCrafter", "CreateCurrentPerk", "craft a perk", "C-12"),
-        R("Eremite.Buildings.PerkCrafter", "ChangeName", "name a crafted perk", "C-12"),
-        R("Eremite.Buildings.PerkCrafter", "IconChanged", "change a crafted perk", "C-12"),
-        R("Eremite.Buildings.Poro", "Fulfill", "feed the poro", "C-12"),
-        R("Eremite.Buildings.Poro", "GoodChanged", "change the poro's goods", "C-12"),
-        R("Eremite.Buildings.Poro", "GatherProducts", "gather from the poro", "C-12"),
+        // ---- C-13: the special buildings, asked of the host (GuestActions.Special.cs) ----
+
+        // ---- the rest of the audit: refused on a guest, by name ----
         // V-02: at the cornerstones' limit the host's game asks which goes, as a voted or chosen cornerstone is applied (Votes)
         R("Eremite.View.Popups.CornerstonesLimitPick.CornerstonesLimitPickPopup", "Confirm", "remove a cornerstone", "V-02"),
         // V-03: the wildcard pick stays the host's (the backlog's V-03)
@@ -161,6 +138,7 @@ internal static partial class GuestActions
         Inventory.AddRange(HearthActions());
         Inventory.AddRange(TradeActions());
         Inventory.AddRange(NeedsActions());
+        Inventory.AddRange(SpecialActions());
 
         // The other buildings' recipe switches are asked of the host the same way as a workshop's
         foreach (Action recipe in Inventory.Where(a => a.Method == "SwitchProductionOf" && a.TypeName != null))
@@ -246,6 +224,7 @@ internal static partial class GuestActions
         RegisterHearthHandlers();
         RegisterTradeHandlers();
         RegisterNeedsHandlers();
+        RegisterSpecialHandlers();
         Votes.RegisterHostHandlers();
     }
 
@@ -346,9 +325,7 @@ internal static partial class GuestActions
     {
         s_Refused[action.Words] = (s_Refused.TryGetValue(action.Words, out int n) ? n : 0) + 1;
         Plugin.Log.LogInfo($"A guest's action refused: {action.Words} ({action.Type.Name}.{action.Method}, shared with {action.Item ?? "nothing yet"}).");
-        // C-12: the special buildings' actions are the host's in the milestone (Assumptions): named as not shared yet
-        SayRefused(action.Item == "C-12" ? $"Only the host can {action.Words}: not shared yet."
-            : action.Item == Host ? $"Only the host can {action.Words}: you follow their choice."
+        SayRefused(action.Item == Host ? $"Only the host can {action.Words}: you follow their choice."
             : $"Only the host can {action.Words} for now.");
     }
 

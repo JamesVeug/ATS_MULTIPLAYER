@@ -44,7 +44,90 @@ internal static class ControlTools
 
                 return Json(PlayersPanel.Instance.Report());
             });
-        Add(addTool, "players_menu", "U-05: the Players menu as this game shows it (open or not, each row: the player, where they are, how long in, round trip, the host's Kick button and its label), the roster's counts; {open: true|false} opens or closes it as the game menu's Players button does; {press_kick: actor} presses that row's Kick as a click does (twice within 4 s kicks); {toggle_panel: true} presses its corner-list button; {press_invite: true} presses Invite Steam friends (N-03, shown in a session on Steam).", false,
+        Add(addTool, "sessions", "N-05: the open sessions' list as this game keeps it (browsing, the connection, every session seen with its host, players, password, version and whether it can be joined) and the list's screen as shown; {open: true|false} opens or closes the screen as the Multiplayer screen's Find and its close button do (the main menu only); {refresh: true} presses Refresh; {press_join: room} presses that session's Join (its room's name or address); {browse: true|false} keeps the list without the screen.", false,
+            "{\"type\":\"object\",\"properties\":{\"open\":{\"type\":\"boolean\"},\"refresh\":{\"type\":\"boolean\"},\"press_join\":{\"type\":\"string\"},\"browse\":{\"type\":\"boolean\"}}}",
+            args =>
+            {
+                JObject json = Parse(args);
+                SessionListPopup popup = MenuDoor.Instance?.ListPopup;
+                if (json.Value<bool?>("open") is { } open)
+                {
+                    if (popup == null || GameState.Current != GameState.Phase.Menu)
+                    {
+                        throw new InvalidOperationException("the list's screen is on the main menu");
+                    }
+
+                    if (open)
+                    {
+                        popup.Show();
+                    }
+                    else
+                    {
+                        popup.Hide();
+                    }
+                }
+
+                if (json.Value<bool?>("browse") is { } browse)
+                {
+                    if (browse)
+                    {
+                        SessionList.Start().Forget();
+                    }
+                    else
+                    {
+                        SessionList.Stop();
+                    }
+                }
+
+                if (json.Value<bool?>("refresh") == true)
+                {
+                    SessionList.Stop();
+                    SessionList.Start().Forget();
+                }
+
+                if (json.Value<string>("press_join") is { } room)
+                {
+                    string why = popup?.PressJoin(room) ?? "the list's screen is not made";
+                    if (why != null)
+                    {
+                        throw new InvalidOperationException(why);
+                    }
+                }
+
+                return Json(SessionList.Report());
+            });
+
+        Add(addTool, "chat", "P-04: the chat as this game shows it (open, the lines, the field's keyboard lock) and the counts of lines and action notices sent and received; {open: true|false} opens or closes the field as the Chat Key and Esc do; {type: text} types a line into the field and submits it as Enter does (the harness has no keyboard); {say: text} sends a line without the field.", false,
+            "{\"type\":\"object\",\"properties\":{\"open\":{\"type\":\"boolean\"},\"type\":{\"type\":\"string\"},\"say\":{\"type\":\"string\"}}}",
+            args =>
+            {
+                JObject json = Parse(args);
+                if (json.Value<bool?>("open") is { } open)
+                {
+                    if (open && !ChatWindow.Instance.Open())
+                    {
+                        throw new InvalidOperationException("the chat opens only in a session, on the world map or in the settlement");
+                    }
+
+                    if (!open)
+                    {
+                        ChatWindow.Instance.Close();
+                    }
+                }
+
+                if (json.Value<string>("type") is { } typed && !ChatWindow.Instance.TypeAndSubmit(typed))
+                {
+                    throw new InvalidOperationException("the chat opens only in a session, on the world map or in the settlement");
+                }
+
+                if (json.Value<string>("say") is { } said && !ChatService.Instance.Say(said))
+                {
+                    throw new InvalidOperationException("nothing to say, or not in a session");
+                }
+
+                return Json(ChatService.Instance.Report());
+            });
+        Add(addTool, "players_menu","U-05: the Players menu as this game shows it (open or not, each row: the player, where they are, how long in, round trip, the host's Kick button and its label), the roster's counts; {open: true|false} opens or closes it as the game menu's Players button does; {press_kick: actor} presses that row's Kick as a click does (twice within 4 s kicks); {toggle_panel: true} presses its corner-list button; {press_invite: true} presses Invite Steam friends (N-03, shown in a session on Steam).", false,
             "{\"type\":\"object\",\"properties\":{\"open\":{\"type\":\"boolean\"},\"press_kick\":{\"type\":\"integer\"},\"toggle_panel\":{\"type\":\"boolean\"},\"press_invite\":{\"type\":\"boolean\"}}}",
             args =>
             {
@@ -303,7 +386,7 @@ internal static class ControlTools
         Add(addTool, "test_call", TestCall.Description, false,
             "{\"type\":\"object\",\"properties\":{\"on\":{\"type\":\"string\"},\"id\":{\"type\":\"integer\"},\"x\":{\"type\":\"integer\"},\"y\":{\"type\":\"integer\"},\"name\":{\"type\":\"string\"},\"match\":{\"type\":\"object\"},\"includeInactive\":{\"type\":\"boolean\"},\"method\":{\"type\":\"string\"},\"args\":{\"type\":\"array\"}},\"required\":[\"on\",\"method\"]}",
             TestCall.Call);
-        Add(addTool, "test_spawn_building", "TEST AID (C-08), on the host in a settlement: a finished building of {model} on the field {x, y} made as the game makes one outside the build menu (a glade's event, a building an effect spawns: BuildingCreator.CreateCompletedBuilding); without {model}, the glade events' models.", false,
+        Add(addTool, "test_spawn_building", "TEST AID (C-08), on the host in a settlement: a finished building of {model} on the field {x, y} made as the game makes one outside the build menu (a glade's event, a building an effect spawns: BuildingCreator.CreateCompletedBuilding); without {model}, the glade events' models and (C-13) the special buildings'.", false,
             "{\"type\":\"object\",\"properties\":{\"model\":{\"type\":\"string\"},\"x\":{\"type\":\"integer\"},\"y\":{\"type\":\"integer\"}}}",
             TestSpawnBuilding);
         Add(addTool, "votes", "V-01: the picks in a session: the host's Picks setting (vote, host only, anyone) as this game holds it, the open votes with each player's choice and who has not chosen, what was cast, asked, refused and applied; on the host {close: true} closes every open vote now, as the votes panel's button does.", false,
@@ -533,6 +616,12 @@ internal static class ControlTools
             Configs.RoomName = roomName;
         }
 
+        // N-05: the hosted session in the open sessions' list or not (from the next host)
+        if (json.Value<bool?>("listSession") is { } listSession)
+        {
+            Configs.ListSession = listSession;
+        }
+
         if (json.Value<string>("joinRoom") is { } joinRoom)
         {
             Configs.JoinRoom = joinRoom;
@@ -555,7 +644,7 @@ internal static class ControlTools
         return Json(new Dictionary<string, object>
         {
             ["name"] = Configs.PlayerName, ["port"] = Configs.Port, ["playerId"] = Configs.PlayerId, ["joinAddress"] = Configs.JoinAddress,
-            ["roomName"] = Configs.RoomName, ["joinRoom"] = Configs.JoinRoom, ["passwordSet"] = RoomPassword.IsSet,
+            ["roomName"] = Configs.RoomName, ["joinRoom"] = Configs.JoinRoom, ["passwordSet"] = RoomPassword.IsSet, ["listSession"] = Configs.ListSession,
             ["connection"] = Configs.Connection, ["transport"] = TransportSwitch.UsingSteam ? Configs.ConnectionSteam : Configs.ConnectionAddress, ["steamRunning"] = TransportSwitch.SteamRunning,
         });
     }
@@ -667,7 +756,15 @@ internal static class ControlTools
         string name = json.Value<string>("model");
         if (name == null)
         {
-            return Json(new Dictionary<string, object> { ["relics"] = Eremite.GameMB.Settings.Relics.Select(r => r.Name).ToList() });
+            return Json(new Dictionary<string, object>
+            {
+                ["relics"] = Eremite.GameMB.Settings.Relics.Select(r => r.Name).ToList(),
+                // C-13: the special buildings, by their models' kinds
+                ["special"] = Eremite.GameMB.Settings.Buildings
+                    .Where(b => b is Eremite.Buildings.BlackMarketModel or Eremite.Buildings.ShrineModel or Eremite.Buildings.PoroModel or Eremite.Buildings.PerkCrafterModel
+                        or Eremite.Buildings.AltarModel or Eremite.Buildings.SealModel or Eremite.Buildings.PortModel)
+                    .Select(b => $"{b.Name} ({b.GetType().Name.Replace("Model", "")}, {b.size.x}x{b.size.y})").ToList(),
+            });
         }
 
         Eremite.Buildings.BuildingModel model = Eremite.GameMB.Settings.GetBuilding(name) ?? throw new ArgumentException($"no building {name}");

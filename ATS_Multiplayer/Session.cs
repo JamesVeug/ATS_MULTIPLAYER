@@ -167,7 +167,8 @@ internal class Session : MonoBehaviour
         };
     }
 
-    private void ApplyConfig()
+    /// <summary>The settings into the transports (the port, the player's details): before a host, a join and the open sessions' list.</summary>
+    internal void ApplyConfig()
     {
         RealtimeConfig config = RealtimeManager.Instance.RealtimeConfig;
         config.Port = Configs.Port;
@@ -223,6 +224,7 @@ internal class Session : MonoBehaviour
         try
         {
             ApplyConfig();
+            SessionList.ListHostedRoom(); // N-05: in the open sessions' list, or not
             // N-02: on Steam the room has the host's name for it (or a random one); on the address it is the address
             Result result = await m_Connection.CreateRoom(UsingSteam && Configs.RoomName.Length > 0 ? Configs.RoomName : null, allowRetrying: false);
             Tell(result.Successful

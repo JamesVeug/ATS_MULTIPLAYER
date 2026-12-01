@@ -111,7 +111,7 @@ internal class ActionSyncService : ANetworkService
         m_ByKind[kind] = (m_ByKind.TryGetValue(kind, out int n) ? n : 0) + 1;
         Session.Trace($"Asking the host: {label} ({kind} {args.ToString(Formatting.None)}).");
         Session.Tell($"Waiting for the host: {label}…");
-        m_RealtimeLayer.SendCustomPacket(AtsPackets.ActionRequest, new ActionRequestNetworkEvent(m_NetworkDispatcher.CreatePacket(), key, id, kind, args.ToString(Formatting.None)).Serialize(), host.ActorID);
+        m_RealtimeLayer.SendCustomPacket(AtsPackets.ActionRequest, new ActionRequestNetworkEvent(m_NetworkDispatcher.CreatePacket(), key, id, kind, args.ToString(Formatting.None), label).Serialize(), host.ActorID);
         return id;
     }
 
@@ -207,6 +207,15 @@ internal class ActionSyncService : ANetworkService
         if (reason == null)
         {
             m_HostDone++;
+            // P-04: the other games told what was done
+            try
+            {
+                ChatService.Instance?.HostNotice(asker, request.Kind, JObject.Parse(request.Args), request.Label);
+            }
+            catch (Exception e)
+            {
+                Plugin.Log.LogWarning($"Could not tell the others of {request.Kind}: {e.Message}");
+            }
         }
         else
         {
@@ -249,6 +258,9 @@ internal readonly struct ActionRequestNetworkEvent : INetworkEvent
     public readonly string Kind;
     public readonly string Args;
 
+    /// <summary>P-04: the action in the guest's words ("place a building"), for the host's notice to the others.</summary>
+    public readonly string Label;
+
     public ActionRequestNetworkEvent(Packet packet, BinaryReader reader)
     {
         Packet = packet;
@@ -256,15 +268,17 @@ internal readonly struct ActionRequestNetworkEvent : INetworkEvent
         Id = reader.ReadInt32();
         Kind = reader.ReadString();
         Args = reader.ReadString();
+        Label = reader.ReadString();
     }
 
-    public ActionRequestNetworkEvent(Packet packet, string settlementKey, int id, string kind, string args)
+    public ActionRequestNetworkEvent(Packet packet, string settlementKey, int id, string kind, string args, string label)
     {
         Packet = packet;
         SettlementKey = settlementKey ?? "";
         Id = id;
         Kind = kind ?? "";
         Args = args ?? "{}";
+        Label = label ?? "";
     }
 
     public byte[] Serialize()
@@ -276,6 +290,7 @@ internal readonly struct ActionRequestNetworkEvent : INetworkEvent
             writer.Write(Id);
             writer.Write(Kind);
             writer.Write(Args);
+            writer.Write(Label);
         }
 
         return stream.ToArray();

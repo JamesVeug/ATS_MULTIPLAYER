@@ -50,6 +50,7 @@ public class Plugin : BaseUnityPlugin
 
         gameObject.AddComponent<Session>().Init(manager);
         gameObject.AddComponent<PlayersPanel>();
+        gameObject.AddComponent<ChatWindow>();
         gameObject.AddComponent<MenuDoor>();
         gameObject.AddComponent<FriendJoins>();
         Log.LogInfo($"Multiplayer {PLUGIN_VERSION} loaded: {Configs.WindowKey} shows and hides the players in a session.");
@@ -121,6 +122,9 @@ public class Plugin : BaseUnityPlugin
             // The players menu (U-05): where each player is, and the host's removal of one (the shared code's message)
             new(AtsPackets.PlayerState, Authority.Everyone, SequencedType.None),
             new(PacketCodes.KickPlayer, Authority.OnlyHost, SequencedType.None),
+            // The chat and the notices of what the guests do (P-04)
+            new(AtsPackets.Chat, Authority.Everyone, SequencedType.None),
+            new(AtsPackets.ActionNotice, Authority.OnlyHost, SequencedType.None),
         };
         dispatcher.PacketDatabase = packets;
 
@@ -134,6 +138,7 @@ public class Plugin : BaseUnityPlugin
         root.AddComponent<ActionSyncService>();
         root.AddComponent<PointerSyncService>();
         root.AddComponent<RosterService>();
+        root.AddComponent<ChatService>();
         return manager;
     }
 

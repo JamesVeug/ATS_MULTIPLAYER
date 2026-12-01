@@ -28,6 +28,9 @@ internal class MenuDoor : MonoBehaviour
 
     public MultiplayerPopup Popup { get; private set; }
 
+    /// <summary>N-05: the open sessions' screen, opened by the Multiplayer screen's Find.</summary>
+    public SessionListPopup ListPopup { get; private set; }
+
     private GameObject m_Card;
 
     private void Awake()
@@ -87,6 +90,7 @@ internal class MenuDoor : MonoBehaviour
         ProfilesPopup profiles = canvas.GetComponentInChildren<ProfilesPopup>(true) ?? throw new InvalidOperationException("no Profiles popup");
 
         Popup = MultiplayerPopup.Create(canvas, profiles);
+        ListPopup = SessionListPopup.Create(canvas, profiles);
 
         // The card: made under an inactive holder, so the copy of the Options card's script never starts
         GameObject holder = new GameObject("MultiplayerCardHolder");

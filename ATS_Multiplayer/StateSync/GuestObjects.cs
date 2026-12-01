@@ -62,9 +62,13 @@ internal static class GuestObjects
         public readonly bool Sleeping;
         public readonly Dictionary<string, int> Delivered;
         public readonly int[] Workers;
+        public readonly int Level;
+        public readonly string Expedition;
 
         public ShownBuilding(BuildingState state, int[] workers = null)
         {
+            Level = (state as UpgradableBuildingState)?.level ?? -1;
+            Expedition = ExpeditionOf(state);
             Workers = workers != null ? (int[])workers.Clone() : null;
             Model = state.model;
             Field = state.field;
@@ -153,6 +157,24 @@ internal static class GuestObjects
 
             RefreshView(onScreen);
 
+            // C-13: an upgrade's look on the building, and a port's expedition, which the port makes from its state when it is set up
+            try
+            {
+                if (onScreen is UpgradableBuilding upgradable && building is UpgradableBuildingState upgraded && upgraded.level != was.Level)
+                {
+                    upgradable.ShowUpgradesLevel();
+                }
+
+                if (onScreen is Port port && ExpeditionOf(building) != was.Expedition)
+                {
+                    port.RebuildCurrent();
+                }
+            }
+            catch (Exception e)
+            {
+                Fail($"show the upgrade or expedition of building {building.id}", e);
+            }
+
             // The marker over a building with no workers is redrawn by the game as its workers change, which a guest never does
             if (onScreen is ProductionBuilding production && (was.Sleeping != building.isSleeping || !SameWorkers(was.Workers, production.Workers)))
             {
@@ -179,7 +201,13 @@ internal static class GuestObjects
         }
     }
 
-    private static readonly Dictionary<Type, MethodInfo> s_ViewRefresh = new();
+    /// <summary>C-13: what a port's expedition is made from (its level, how many were done, its seed).</summary>
+    private static string ExpeditionOf(BuildingState state) => state is PortState port ? $"{port.expeditionLevel}/{port.finishedExpeditions}/{port.currentSeed}" : null;
+
+    private static readonly Dictionary<Type, MethodInfo[]> s_ViewRefresh = new();
+
+    /// <summary>The methods a building's own update redraws its look with: <c>UpdateView</c>, and the poro's two (C-13).</summary>
+    private static readonly string[] ViewRefreshers = { "UpdateView", "UpdateFullView", "UpdateHappyView" };
 
     /// <summary>
     /// What a building's own update redraws from its state every half second (the hearth's flames and fuel, a house's
@@ -189,9 +217,9 @@ internal static class GuestObjects
     private static void RefreshView(Building building)
     {
         Type type = building.GetType();
-        if (!s_ViewRefresh.TryGetValue(type, out MethodInfo refresh))
+        if (!s_ViewRefresh.TryGetValue(type, out MethodInfo[] refresh))
         {
-            refresh = type.GetMethod("UpdateView", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic, null, Type.EmptyTypes, null);
+            refresh = ViewRefreshers.Select(name => type.GetMethod(name, BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic, null, Type.EmptyTypes, null)).Where(m => m != null).ToArray();
             s_ViewRefresh[type] = refresh;
         }
 
@@ -213,7 +241,10 @@ internal static class GuestObjects
                 workshop.view.ShowLowWater(!workshop.IsSleeping.Value && workshop.HasLowWater());
             }
 
-            refresh?.Invoke(building, null);
+            foreach (MethodInfo method in refresh)
+            {
+                method.Invoke(building, null);
+            }
         }
         catch (Exception e)
         {

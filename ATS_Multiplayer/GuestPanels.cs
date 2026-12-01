@@ -5,7 +5,12 @@ using System.Reflection;
 using ATS_Multiplayer.Services;
 using Eremite.Buildings;
 using Eremite.Buildings.UI;
+using Eremite.Buildings.UI.Altars;
+using Eremite.Buildings.UI.BlackMarkets;
+using Eremite.Buildings.UI.PerkCrafters;
+using Eremite.Buildings.UI.Seals;
 using Eremite.Controller;
+using Eremite.View.Popups;
 using UnityEngine;
 
 namespace ATS_Multiplayer;
@@ -59,9 +64,54 @@ internal static class GuestPanels
         }
     }
 
+    /// <summary>
+    /// C-13: the special buildings' popups, which are no preview panels: each redrawn by its own set-up methods when it is
+    /// shown (the altar's hides itself when no pick is left, as after its own pick).
+    /// </summary>
+    private static readonly (Func<Popup> instance, string[] methods)[] Popups =
+    {
+        (() => AltarPanel.Instance, new[] { "CheckForNextPick" }),
+        (() => SealPanel.Instance, new[] { "SetUpSlots", "SetUpGuardianPanel" }),
+        (() => BlackMarketPopup.Instance, new[] { "Rebuild" }),
+        (() => PerkCrafterPopup.Instance, new[] { "Rebuild" }),
+    };
+
+    private static void RedrawPopups()
+    {
+        foreach ((Func<Popup> instance, string[] methods) in Popups)
+        {
+            Popup popup = instance();
+            if (popup == null || !popup.IsShown())
+            {
+                continue;
+            }
+
+            Redrawing = true;
+            try
+            {
+                foreach (string name in methods)
+                {
+                    popup.GetType().GetMethod(name, BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic, null, Type.EmptyTypes, null)?.Invoke(popup, null);
+                }
+
+                s_Redrawn++;
+                s_Last = popup.GetType().Name;
+            }
+            catch (Exception e)
+            {
+                Plugin.Log.LogWarning($"Could not show {popup.GetType().Name} again: {(e is TargetInvocationException { InnerException: { } inner } ? inner : e)}");
+            }
+            finally
+            {
+                Redrawing = false;
+            }
+        }
+    }
+
     /// <summary>The panel open on this game shown again for its object.</summary>
     public static void Redraw()
     {
+        RedrawPopups();
         PreviewPanel panel = PreviewPanel.currentPreview;
         if (panel == null || !panel.IsActive())
         {

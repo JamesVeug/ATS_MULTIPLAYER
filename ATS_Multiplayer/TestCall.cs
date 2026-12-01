@@ -28,7 +28,9 @@ internal static class TestCall
         "'panel' (name: a UI component's full type name; the first active one ({includeInactive: true}: or not), or the one whose fields match {match: {'state.model': '...'}}) | " +
         "'lake' | 'deposit' | 'tree' (by x, y), id, x, y, name, match, method, args}. Each argument by its parameter's type: a number, bool or string " +
         "(an enum by name), {good, amount}, {effect: name}, {recipe: model} (of building id), {ingredient: good, recipe, set?} (of building id), {delivery: good} " +
-        "(of building id), {building: id}, {deposit: [x, y]}, {lake: [x, y]}, {institutionRecipe: index}. Returns what the method returned; " +
+        "(of building id), {building: id}, {deposit: [x, y]}, {lake: [x, y]}, {institutionRecipe: index}; C-13: {path: 'a.b.0'} (a member of the target by fields, " +
+        "properties, list places and dictionary keys), {race: name}, {currency: name}, {altarEffect: name}, {category: name}, {picker: [good names]} (an upgrade's " +
+        "goods picker), null. {method: 'read', args: [path]} returns that member of the target instead of calling anything. Returns what the method returned; " +
         "on a guest see guest_actions for what was asked.";
 
     private static IGameServices Services => GameController.Instance?.GameServices ?? throw new InvalidOperationException("this game is in no settlement");
@@ -39,6 +41,18 @@ internal static class TestCall
         object target = Target(args);
         string name = args.Value<string>("method") ?? throw new ArgumentException("give {method}");
         JArray values = args["args"] as JArray ?? new JArray();
+        if (name == "read")
+        {
+            string path = values.Count > 0 ? values[0].ToString() : "";
+            object member = Resolve(target, path);
+            return JsonConvert.SerializeObject(new Dictionary<string, object>
+            {
+                ["read"] = $"{target.GetType().Name}.{path}",
+                ["value"] = member is System.Collections.IEnumerable list and not string ? string.Join(", ", list.Cast<object>().Select(o => o?.ToString())) : member?.ToString(),
+                ["type"] = member?.GetType().Name,
+            });
+        }
+
         MethodInfo method = Hierarchy(target.GetType()).SelectMany(t => t.GetMethods(BindingFlags.Instance | BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.DeclaredOnly))
                                 .Where(m => m.Name == name && m.GetParameters().Count(p => !p.IsOptional) <= values.Count && m.GetParameters().Length >= values.Count)
                                 .OrderBy(m => m.GetParameters().Length)
@@ -46,7 +60,7 @@ internal static class TestCall
                             ?? throw new ArgumentException($"{target.GetType().Name} has no method {name} taking {values.Count} argument(s)");
         int? id = args.Value<int?>("id");
         ParameterInfo[] parameters = method.GetParameters();
-        object[] arguments = parameters.Select((p, i) => i < values.Count ? Convert(values[i], p.ParameterType, id) : p.DefaultValue).ToArray();
+        object[] arguments = parameters.Select((p, i) => i < values.Count ? Convert(values[i], p.ParameterType, id, target) : p.DefaultValue).ToArray();
         object result;
         try
         {
@@ -133,8 +147,87 @@ internal static class TestCall
         return from;
     }
 
-    private static object Convert(JToken value, Type type, int? id)
+    /// <summary>C-13: a member of <paramref name="root"/> by a dotted path of fields, properties, list places and dictionary keys.</summary>
+    private static object Resolve(object root, string path)
     {
+        object current = root;
+        foreach (string part in path.Split(new[] { '.' }, StringSplitOptions.RemoveEmptyEntries))
+        {
+            if (current == null)
+            {
+                throw new ArgumentException($"{path}: nothing at {part}");
+            }
+
+            if (current is System.Collections.IDictionary map)
+            {
+                current = map[part];
+                continue;
+            }
+
+            if (current is System.Collections.IList list && int.TryParse(part, out int index))
+            {
+                current = list[index];
+                continue;
+            }
+
+            Type type = current.GetType();
+            FieldInfo field = Hierarchy(type).Select(t => t.GetField(part, BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.DeclaredOnly)).FirstOrDefault(f => f != null);
+            if (field != null)
+            {
+                current = field.GetValue(current);
+                continue;
+            }
+
+            PropertyInfo property = Hierarchy(type).Select(t => t.GetProperty(part, BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.DeclaredOnly)).FirstOrDefault(p => p != null)
+                                    ?? throw new ArgumentException($"{path}: {type.Name} has no member {part}");
+            current = property.GetValue(current);
+        }
+
+        return current;
+    }
+
+    private static object Convert(JToken value, Type type, int? id, object target)
+    {
+        if (value.Type == JTokenType.Null)
+        {
+            return null;
+        }
+
+        if (value is JObject special)
+        {
+            if (special["path"] != null)
+            {
+                return Resolve(target, special.Value<string>("path"));
+            }
+
+            if (special["race"] != null)
+            {
+                return Eremite.GameMB.Settings.GetRace(special.Value<string>("race"));
+            }
+
+            if (special["currency"] != null)
+            {
+                return Eremite.GameMB.Settings.GetMetaCurrency(special.Value<string>("currency"));
+            }
+
+            if (special["altarEffect"] != null)
+            {
+                return Eremite.GameMB.Settings.GetAltarEffect(special.Value<string>("altarEffect"));
+            }
+
+            if (special["category"] != null)
+            {
+                return Eremite.GameMB.Settings.GetBuildingCategory(special.Value<string>("category"));
+            }
+
+            if (special["picker"] is JArray picked)
+            {
+                List<string> names = picked.Select(n => n.ToString()).ToList();
+                Func<int, Good> picker = i => new Good(names[i], 1);
+                return picker;
+            }
+        }
+
         if (value is JObject spec)
         {
             if (spec["good"] != null && type == typeof(Good))

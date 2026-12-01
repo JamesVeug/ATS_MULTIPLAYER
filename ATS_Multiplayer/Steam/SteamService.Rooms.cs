@@ -238,6 +238,7 @@ internal partial class SteamService
         SteamMatchmaking.SetLobbyData(lobby, LobbyKeyHost, LocalUserID);
         SteamMatchmaking.SetLobbyData(lobby, LobbyKeyProtocol, RelayWire.ProtocolVersion.ToString());
         SteamMatchmaking.SetLobbyData(lobby, LobbyKeyRoom, roomName);
+        ApplyListing(lobby); // N-05: listed or not, with what its host lists
         SteamMatchmaking.SetLobbyJoinable(lobby, true);
         Log("Created room: " + roomName + " (lobby " + lobby + ", up to " + maxPlayers + " players)");
         HostRoomReady();

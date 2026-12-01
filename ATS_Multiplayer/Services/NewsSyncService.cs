@@ -70,6 +70,25 @@ internal class NewsSyncService : ANetworkService
     }
 
     /// <summary>This mod's own line in the game's news, on any game (a guest's own news is otherwise dropped).</summary>
+    /// <summary>
+    /// P-04: a line this game shows in its own news only: on the host it is not sent on to the guests as the host's news
+    /// are (each game is told on its own).
+    /// </summary>
+    public static void PublishLocal(string line, AlertSeverity severity = AlertSeverity.Info)
+    {
+        s_LocalOnly = true;
+        try
+        {
+            PublishOwn(line, severity);
+        }
+        finally
+        {
+            s_LocalOnly = false;
+        }
+    }
+
+    private static bool s_LocalOnly;
+
     public static void PublishOwn(string line, AlertSeverity severity = AlertSeverity.Info)
     {
         INewsService news = GameController.Instance?.GameServices?.NewsService;
@@ -112,7 +131,7 @@ internal class NewsSyncService : ANetworkService
     public static void AfterPublish(string content, string description, AlertSeverity severity, Sprite icon, IBroadcaster broadcaster)
     {
         NewsSyncService service = Instance;
-        if (service == null || !service.m_RealtimeLayer.HasJoinedRoom || !service.m_RealtimeLayer.LocalPlayerIsHost)
+        if (s_LocalOnly || service == null || !service.m_RealtimeLayer.HasJoinedRoom || !service.m_RealtimeLayer.LocalPlayerIsHost)
         {
             return;
         }

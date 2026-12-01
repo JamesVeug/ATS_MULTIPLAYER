@@ -2,6 +2,37 @@
 
 What has been seen working in the running game, newest first. Two copies on one machine through the ATS_MCP harness unless a run says otherwise (`CLAUDE.md`, Testing a change).
 
+## 2026-12-01: the special buildings shared (C-13), action notices and chat (P-04), the open sessions' list (N-05)
+
+Game 1.11.5R, mod 0.1.0. Host instance 2 on `MCP Test Tutorial` (its saved Royal Woodlands settlement, year 1), guest instance 3 on `MCP Test 2`, port 7790 (a Tales of the Shire copy ran beside them). Three builds: the second after the first run found the list asking the wrong port and the notices reaching the guests twice, the third for the chat's place on the world map. The special buildings were made on the host with the test aid `test_spawn_building` after unlocking them by console (`building.unlock`): a black market, a shrine (Manorial Court), a poro (Giant Fluffbeak), a perk crafter (Cornerstone Forge), the altar and a port; a finished Woodcutters' Camp with the console's camps' upgrades effect for an upgrade. The guest's actions went through the game's own handlers (`test_call` on the panels and buildings: the black market's offer slot and popup, the shrine's effects panel, the poro's need slot, the forge's popup and building, the port's goods and rewards panels and building, the altar's service), with C-13's new `test_call` arguments (a member path of the target, races, an upgrade's goods picker).
+
+Seen, C-13:
+
+- **The black market**: an offer bought on credit and a reroll from the guest, each asked of the host and done; the guest's open popup redrawn with the new offers, the amber spent and the reroll's cooldown (screenshot); all parts equal.
+- **A shrine's effect** used from the guest; **the poro**: a need's good changed and the poro fed from the guest; equal.
+- **The forge**: the guest's craft refused first, "the host's storage cannot pay for that perk" (no Thunderblight Shard), then with the shard done: the perk crafted on both (the results the same), the forge's popup on the guest redrawn for the next perk, "Forging 2/3" (screenshot); before it the hook, effect and penalty changed by their places, the perk named "Guest Perk" and its icon changed from the guest, the same on both; the crafted perks' models (`CHE_226`, `CHE_229`) on the guest as on the host.
+- **An upgrade**: the camp's first level with its capacity option from the guest, paid by the host (two packs of building materials); level 1 and three workplaces on both.
+- **The altar's offerings**: villagers not offered, then the Beavers taken off the species offered, from the guest; the new `altar` part the same on both.
+- **The port**: the expedition's level to 2 (its expedition made again on the guest: the same goods and duration as the host's), a strider good picked, the blueprints' category picked, the expedition sent and cancelled, all from the guest and the same on both. Sent before the category: refused, "pick the blueprints' category first"; cancelled when not sent: refused with its reason.
+- Every part equal after each action (32 parts with `altar` and `sealGame`); `guest_actions`: nothing of the audit unguarded.
+
+Seen, P-04:
+
+- **Notices**: the guest's camp placed, then each C-13 action, told on the host only: "Guest placed a building: Woodcutters' Camp", "Guest bought at the black market: Black Market", "Guest crafted a perk: Cornerstone Forge", "Guest upgraded a building: Woodcutters' Camp"…, in the chat and the game's alerts; the same words twice within 4 s one line counted, "Guest changed an expedition: Strider Port (x2)". In the first build the host's notice reached the guest too, through the host's news sent on to the guests (a third player would have had it twice); since then the host's own notice stays on the host's news (the host sent no news to the guest afterwards).
+- **Chat**: a line from the guest and one from the host through the text field (its text set and submitted as Enter does), each shown on both in the chat at the bottom left with the sender's name in their pointer's colour; markup typed shown as typed (`<b>bold?</b>`); the field locked the game's keys while open and let them go when closed. On the world map too (screenshot): in the third build the chat moved right of the game's left panel there.
+
+Seen, N-05:
+
+- **Over the address**: the host hosting with a password and List My Session on; the guest's Find listed it ("192.168.68.108:7790 | Host: Host. 1 of 8 players, with a password.", screenshot). Join from the list without the password: refused, the Multiplayer screen saying "this session needs a password" with the address in its Join field (screenshot); with it: joined, the host's world map. The first build asked port 7777 for the list (the Port setting reached the transport only at a host or join): fixed.
+- **List My Session off**: the host hosting with it off was not listed ("Looking… none found yet."); on again, listed, and the guest joined from the list.
+- **On Steam** (one account): the host's room "Marsh Friends" listed on the guest as this account's own, Join greyed.
+
+Not seen:
+
+- The altar's pick (it needs the altar's biome effect and reputation charges), a seal (no room for its 6x6 in the clearing), a port's rewards (an expedition run to its end), the altar's currencies (the test aid reaches the species overload only).
+- The Chat Key and Esc pressed for real (the harness has no keyboard), a third player's chat and notices.
+- A join from the list over Steam (a second account), a host on another computer of the network.
+
 ## 2026-12-01: what the other players are doing (P-03); the host's cycle end (fixed)
 
 Game 1.11.5R, mod 0.1.0, Direct transport. Host instance 2 on `MCP Test Tutorial` (a new Royal Woodlands settlement on Settler, after its cycle was ended: below), guest instance 3 on `MCP Test 2`. The players' activity made with the new test aid `test_activity` through the game's own controls: a building picked as a click picks it, the harvest panel's slot clicked, the build menu's building clicked, the remove tool's button; the harvest circle and the plan follow each copy's real mouse, and the remove tool's hover is held by the test aid (the game takes it from the mouse every frame). Three builds: the first drew the frames white (the line's vertex colours are not drawn by the `Sprites/Default` material: now a material per colour), the second had no ring round the harvest circle.

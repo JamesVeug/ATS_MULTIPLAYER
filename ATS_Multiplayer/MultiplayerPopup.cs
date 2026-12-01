@@ -21,8 +21,8 @@ internal class MultiplayerPopup : Popup
 {
     public const string ObjectName = "MultiplayerPopup";
 
-    private const float RowHeight = 80f;
-    private const float RowGap = 10f;
+    internal const float RowHeight = 80f;
+    internal const float RowGap = 10f;
 
     private TMP_Text m_ConnectionCaption;
     private TMP_Text m_ConnectionLine;
@@ -38,6 +38,9 @@ internal class MultiplayerPopup : Popup
     private TMP_InputField m_RoomName;
     private TMP_InputField m_Password;
     private TMP_Text m_PasswordCaption;
+    private TMP_Text m_SessionsCaption;
+    private TMP_Text m_SessionsLine;
+    private Button m_Find;
     private Button m_Host;
     private Button m_Join;
     private LocalizationText m_HostLabel;
@@ -63,7 +66,7 @@ internal class MultiplayerPopup : Popup
             clone.name = ObjectName;
             ProfilesPopup source = clone.GetComponent<ProfilesPopup>();
             MultiplayerPopup popup = clone.AddComponent<MultiplayerPopup>();
-            popup.CopyPopupSettings(source);
+            CopyPopupSettings(popup, source);
             DestroyImmediate(source);
             popup.BuildContent();
 
@@ -77,26 +80,26 @@ internal class MultiplayerPopup : Popup
         }
     }
 
-    private void CopyPopupSettings(Popup source)
+    internal static void CopyPopupSettings(Popup popup, Popup source)
     {
-        autoPause = source.autoPause;
-        blendClickable = source.blendClickable;
-        blendButton = source.blendButton;
-        content = source.content;
-        requestSpace = source.requestSpace;
-        requestLowerRightSpace = source.requestLowerRightSpace;
-        noAnimation = source.noAnimation;
-        posAnimDelay = source.posAnimDelay;
-        posAnimDuration = source.posAnimDuration;
-        posAnimEase = source.posAnimEase;
-        blend = source.blend;
-        blendAnimEase = source.blendAnimEase;
-        blendAnimSpeed = source.blendAnimSpeed;
+        popup.autoPause = source.autoPause;
+        popup.blendClickable = source.blendClickable;
+        popup.blendButton = source.blendButton;
+        popup.content = source.content;
+        popup.requestSpace = source.requestSpace;
+        popup.requestLowerRightSpace = source.requestLowerRightSpace;
+        popup.noAnimation = source.noAnimation;
+        popup.posAnimDelay = source.posAnimDelay;
+        popup.posAnimDuration = source.posAnimDuration;
+        popup.posAnimEase = source.posAnimEase;
+        popup.blend = source.blend;
+        popup.blendAnimEase = source.blendAnimEase;
+        popup.blendAnimSpeed = source.blendAnimSpeed;
     }
 
     private void BuildContent()
     {
-        content.sizeDelta = new Vector2(1000f, 820f);
+        content.sizeDelta = new Vector2(1000f, 910f);
 
         // The header and the close button (with the game's BackableButton: Esc presses it)
         LocalizationText header = content.Find("HeaderText").GetComponent<LocalizationText>();
@@ -160,6 +163,13 @@ internal class MultiplayerPopup : Popup
         m_Password.onEndEdit.AddListener(text => Configs.RoomPassword = text);
         Destroy(row.Find("Pick").gameObject);
 
+        // N-05: the open sessions others host and list, in a screen of their own
+        row = Row(slot, rowsRect, 5);
+        m_SessionsCaption = Caption(row);
+        m_SessionsLine = Line(row);
+        Destroy(row.Find("Name").gameObject);
+        m_Find = RowButton(row, Words.FindButton, OnFind, out _);
+
         // What is going on, or why the buttons are greyed
         m_Status = Instantiate(slot.Find("Date").GetComponent<TMP_Text>(), rowsRect, false);
         m_Status.name = "Status";
@@ -167,7 +177,7 @@ internal class MultiplayerPopup : Popup
         status.anchorMin = new Vector2(0f, 1f);
         status.anchorMax = new Vector2(1f, 1f);
         status.pivot = new Vector2(0.5f, 1f);
-        status.anchoredPosition = new Vector2(0f, -(5f * (RowHeight + RowGap) + 4f));
+        status.anchoredPosition = new Vector2(0f, -(6f * (RowHeight + RowGap) + 4f));
         status.sizeDelta = new Vector2(-20f, 76f);
         m_Status.enableWordWrapping = true;
         m_Status.alignment = TextAlignmentOptions.TopLeft;
@@ -185,7 +195,7 @@ internal class MultiplayerPopup : Popup
     }
 
     /// <summary>A copy of a profile slot as a row: its background, the date line as the caption, the name field, the Pick button.</summary>
-    private static Transform Row(Transform slot, RectTransform parent, int index)
+    internal static Transform Row(Transform slot, RectTransform parent, int index)
     {
         GameObject row = Instantiate(slot.gameObject, parent, false);
         row.name = "Row" + index;
@@ -211,7 +221,7 @@ internal class MultiplayerPopup : Popup
         return row.transform;
     }
 
-    private static TMP_Text Caption(Transform row)
+    internal static TMP_Text Caption(Transform row)
     {
         TMP_Text caption = row.Find("Date").GetComponent<TMP_Text>();
         caption.name = "Caption";
@@ -223,7 +233,7 @@ internal class MultiplayerPopup : Popup
     }
 
     /// <summary>A line of text where a row's field would be.</summary>
-    private static TMP_Text Line(Transform row)
+    internal static TMP_Text Line(Transform row)
     {
         TMP_Text template = row.Find("Name/Text Area/Text").GetComponent<TMP_Text>();
         TMP_Text line = Instantiate(template, row, false);
@@ -253,7 +263,7 @@ internal class MultiplayerPopup : Popup
         return field;
     }
 
-    private static Button RowButton(Transform row, string key, Action onClick, out LocalizationText label)
+    internal static Button RowButton(Transform row, string key, Action onClick, out LocalizationText label)
     {
         Button button = row.Find("Pick").GetComponent<Button>();
         button.name = "Button";
@@ -371,6 +381,8 @@ internal class MultiplayerPopup : Popup
         m_HostCaption.text = Words.Get(steam ? Words.HostCaptionSteam : Words.HostCaption);
         m_JoinCaption.text = Words.Get(steam ? Words.JoinCaptionSteam : Words.JoinCaption);
         m_PasswordCaption.text = Words.Get(Words.PasswordCaption);
+        m_SessionsCaption.text = Words.Get(Words.SessionsCaption);
+        m_SessionsLine.text = Words.Get(steam ? Words.SessionsLineSteam : Words.SessionsLine, Configs.Port);
         m_HostLine.text = session.IsHost ? Words.Get(steam ? Words.HostingSteam : Words.Hosting, session.RoomName) : Words.Get(Words.HostDescription, Configs.Port);
         // On Steam: the name field until hosting, then the line with the room's name; on the address, the line
         m_RoomName.gameObject.SetActive(steam && !session.IsHost);
@@ -387,6 +399,7 @@ internal class MultiplayerPopup : Popup
         string whyNotJoin = session.WhyNot(hosting: false);
         m_Host.interactable = session.IsHost ? !session.Busy : whyNotHost == null;
         m_Join.interactable = whyNotJoin == null;
+        m_Find.interactable = whyNotJoin == null;
         m_Name.interactable = !session.InRoom && !session.Busy;
         m_Address.interactable = !session.InRoom && !session.Busy;
         m_Password.interactable = !session.InRoom && !session.Busy;
@@ -453,6 +466,27 @@ internal class MultiplayerPopup : Popup
             Plugin.Log.LogInfo("[Session] Hosting from the main menu: going to the world map.");
             GameState.Main.LoadWorldMap().Forget();
         }
+    }
+
+    /// <summary>N-05: the open sessions' screen; this one stays under it and shows the join that starts there.</summary>
+    private void OnFind()
+    {
+        Remember();
+        MenuDoor.Instance?.ListPopup?.Show();
+    }
+
+    /// <summary>N-05: a session picked in the list: its room's name or address in the Join field, and joined as Join does.</summary>
+    public void JoinListed(string room)
+    {
+        if (!Open)
+        {
+            Show();
+        }
+
+        SetJoinField(room);
+        m_Address.text = room;
+        Refresh();
+        JoinFromScreen(room).Forget();
     }
 
     private void OnJoin()
