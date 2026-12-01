@@ -2,6 +2,38 @@
 
 What has been seen working in the running game, newest first. Two copies on one machine through the ATS_MCP harness unless a run says otherwise (`CLAUDE.md`, Testing a change).
 
+## 2026-12-01: the milestone run over the address (Q-01)
+
+Game 1.11.5R, mod 0.1.0, the Direct transport (Connection: Address), port 7777. Host instance 2 on `MCP Test Tutorial` (its unfinished Marshlands settlement abandoned first, a test profile), guest instance 3 on `MCP Test 2`. Picks on the default, Majority vote. The host acted through the harness; the guest through the harness with `{force: true}` (its session profile is not a test profile), so the shared actions went the guest's way: asked of the host, done by it. No console command and no test aid changed the settlement; `test_call` only pressed game buttons the harness has no tool for (the game menu, the trade routes popup).
+
+Seen, in order:
+
+- **Multiplayer, Host; Multiplayer, Join.** Both copies at their main menu. The host's Multiplayer card, then Host: its world map. The guest's card, then Join (the address in the field): the host's world map, "Joined Host's session: this is their world map.", world fingerprints equal (`c0bae05020e44763`).
+- **Pointers.** Each copy's pointer on the world map (`test_pointer`) was shown on the other at its position, a second old.
+- **The field, live.** The host opened Royal Woodlands (-2, 1, 1) and picked Settler, the second caravan (8 Lizards and two unknown), Wood, Eggs, Roots, Clay and Stone: the guest's own embark screen followed each pick (`embark_mirror`: same). Embarked (`world_embark`): both games in the settlement, the host's clock held until the guest reported it loaded; at its start all 30 parts equal.
+- **The guest builds, staffs, sets production.** From the guest: two Woodcutters' Camps, then camps, shelters, a Trappers' Camp, a Trading Post, a Makeshift Post, roads (59 path fields for an order) and farm fields (28) placed; camps' modes, glade paths marked, buildings slept and woken, two camps moved and two sites removed; workers put into every kind of building and freed; recipes switched on and off (the workstation's pipes, the Butcher's oil, the Carpenter's luxury packs, the post's three packs) and a recipe's limit (Provisions at 20). Each done by the host, the same on both.
+- **Votes, each kind.** Blueprints (three at the start: a tie, Carpenter against Lumber Mill, decided by the host's vote; then agreed ones; eight more later, eleven in all), cornerstones (each year), orders (twelve slots over the game) and newcomers (one tie, the host's group taken): 34 votes applied, none left open.
+- **The guest leaves and rejoins.** In year 1's clearance, from the settlement's game menu (opened with `test_call` on `GameMenuPopup.Show`), **Leave the session** pressed by its label: the guest home on `MCP Test 2` with its world untouched (`650a5add484b94ce`), "Left the session. You are back on your own profile.", the host told "Guest left the session." and playing on. Then the guest's Multiplayer card and Join, with the host's clock running: into the settlement, all 30 parts equal.
+- **Glade events, trade, orders from the guest.** Caches broken open and sent to the Citadel, the encampment's newcomers, the Fishmen Cave and a destroyed caravan started from the guest; four trades with traders and a glade merchant; trade routes started from the guest through the game's popup (the first time a trade route ran from a guest: a Stone route and a Planks route, both completed on the host, a town's offers extended); orders delivered from the guest, the last one the win.
+- **The settlement won on Settler**, the game's own way, in year 6's clearance at 3383 s of game time: reputation 12 (orders 8, glade events 2.75, resolve 2), impatience at worst 6.5 of 14, 37 villagers, two left, none died, no hunger. "Settlement Complete!" on both, +30 experience and Level 5, the guest's buttons "Waiting for Host". The host's **Back to World Map**: both on the world map, world fingerprints equal (`0ad51f43fb6742ac`).
+- **Fingerprints** equal at every check: the start, year 1 at 320 s, after the rejoin, 1543 s, 3201 s, just before the win, and on the world map at both ends. Between checks the guest's own checks (R-13) found and put right 12 differences in place: buildings 3, trade 3, world 2, actors 1, stats 1 (two of them the harness's direct writes, below).
+- **No loading screen on the guest but the scene changes**: its log holds the join, the settlement's load, the leave and rejoin (by way of the menu and the profiles) and the way back to the world map (as W-04 has it, by way of the menu), and no other load in the 3400 s of play.
+- **Costs** at 1543 s: the host sent 4.1 KB/s, 0.32 ms a frame of sync; the guest 0.04 ms a frame; both near 56 fps.
+
+Found and fixed:
+
+- **The guest's result screen drew a moment early**: score 337 against the host's 339, its "Orders Completed (7)" against (8). The result reached the guest in the `gameObjectives` part before the `orders` part that counted the winning order (each part goes out on its own timer), and the result screen reads the state once. Now the host, when its settlement ends, sends every part at once in that frame, the result last (`StateSyncService`, "sending every part now, the result last"). Checked in a second settlement won at once (`test_force win`) right after a building was placed: score 460 on both, every line the same. The original race was not reproduced on demand.
+
+Harness gaps (the mod's guarded paths are the game's clicks; these harness tools write the state themselves, so on a guest they changed only the guest's copy, which R-13's checks then put back):
+
+- `recipe_set {priority}` writes `RecipeState.prio`; the game's plus and minus buttons (guarded) were not pressed.
+- `recipe_set {ingredient, allowed}` writes `IngredientState.allowed`; the ingredients menu's click (guarded) was not made. The host set ingredients in this run.
+
+Not seen:
+
+- A guest's recipe priority or ingredients through the game's own buttons with a real pointer (the harness cannot press them).
+- A third player; the same run over Steam (Q-02).
+
 ## 2026-12-01: choosing the connection, Steam friends (N-04, N-03)
 
 Game 1.11.5R, mod 0.1.0. Host instance 2 on `MCP Test Tutorial`, guest instance 3 on `MCP Test 2`, one Steam account (JamesGames) for both, the game started by the harness outside Steam's overlay (`overlayEnabled` false). A friend's request made with the new test aid `steam {friendJoin: <lobby>, allowOwnAccount: true}` (the same code as Steam's callbacks from the lobby on; `allowOwnAccount` lets a room of this account through to the join, which refuses it), and once by a real start with `+connect_lobby <lobby>` on the command line (`game_launch {arguments}`). Two builds; the second told a failure that came while the game was starting.

@@ -81,6 +81,10 @@ internal class StateSyncService : ANetworkService
     private float m_NextCheck;
     private int m_CheckIndex;
     private int m_Deferred;
+
+    // Q-01: the host's settlement has ended and every part was sent at once, the result last
+    private bool m_EndFlushed;
+    private int m_EndFlushes;
     private int m_Repairs;
     private string m_LastRepair = "";
 
@@ -151,6 +155,7 @@ internal class StateSyncService : ANetworkService
     {
         m_HostKey = key;
         m_Host.Clear();
+        m_EndFlushed = false;
         int index = 0;
         foreach (StatePart part in StateParts.All)
         {
@@ -186,12 +191,35 @@ internal class StateSyncService : ANetworkService
 
         SettlementState state = State();
         float now = Time.unscaledTime;
+
+        // Q-01: the settlement won or lost. A guest's result screen reads its state once, as the result reaches it
+        // (ObjectivesPart's hook), so everything the result counts (the last order, the stats) must be there first: every
+        // part is looked at in this frame, over the budget, the result's own part last, all on the one reliable channel
+        bool flush = !m_EndFlushed && (state.gameObjectives.hasWon || state.gameObjectives.hasLost);
+        if (flush)
+        {
+            m_EndFlushed = true;
+            m_EndFlushes++;
+            foreach (HostPart part in m_Host.Values)
+            {
+                part.NextLook = 0f;
+            }
+
+            Log("The settlement has ended: sending every part now, the result last.");
+        }
+
         System.Diagnostics.Stopwatch frame = System.Diagnostics.Stopwatch.StartNew();
         // The most overdue first; the rest of the due parts wait for the next frame once the budget is spent
-        foreach (StatePart part in StateParts.All.Where(p => now >= m_Host[p.Name].NextLook).OrderBy(p => m_Host[p.Name].NextLook).ToList())
+        IEnumerable<StatePart> due = StateParts.All.Where(p => now >= m_Host[p.Name].NextLook).OrderBy(p => m_Host[p.Name].NextLook);
+        if (flush)
+        {
+            due = StateParts.All.OrderBy(p => p.Name == nameof(SettlementState.gameObjectives) ? 1 : 0);
+        }
+
+        foreach (StatePart part in due.ToList())
         {
             HostPart host = m_Host[part.Name];
-            if (frame.Elapsed.TotalMilliseconds > FrameBudgetMs)
+            if (!flush && frame.Elapsed.TotalMilliseconds > FrameBudgetMs)
             {
                 m_Deferred++;
                 break;
@@ -581,6 +609,7 @@ internal class StateSyncService : ANetworkService
             ["dropped"] = m_Dropped,
             ["requestsReceived"] = m_RequestsReceived,
             ["looksDeferred"] = m_Deferred,
+            ["endFlushes"] = m_EndFlushes,
             ["host"] = m_Host.ToDictionary(p => p.Key, p => (object)new Dictionary<string, object>
             {
                 ["version"] = p.Value.Version,

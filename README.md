@@ -2,7 +2,7 @@
 
 A BepInEx 5 mod, early work in progress. The aim: one settlement that every player acts on, with the world map shown to every player and controlled by the host.
 
-**What works now (0.1.0):** the players of a session all see the host's world map, follow the host into its settlement and out again, and play that settlement together: everything the host's settlement does shows on every player's screen as it happens, and a guest builds, staffs, sets production, trades, starts glade events and the rest as the host would, the host's game doing it for them. The cornerstones, blueprints, newcomers and orders are chosen as the host sets (below). Seen with two players, as two copies of the game on one computer; buildings that came later in the game (ports, altars, the black market and such) are the host's to use for now.
+**What works now (0.1.0):** the players of a session all see the host's world map, follow the host into its settlement and out again, and play that settlement together: everything the host's settlement does shows on every player's screen as it happens, and a guest builds, staffs, sets production, trades, starts glade events and the rest as the host would, the host's game doing it for them. The cornerstones, blueprints, newcomers and orders are chosen as the host sets (below). Seen with two players, as two copies of the game on one computer, through a whole settlement: hosted and joined from the Multiplayer screen, played together from the first camp to "Settlement Complete!" in year 6 on Settler (with a guest leaving and coming back in the middle), and both back on the world map. Buildings that came later in the game (ports, altars, the black market and such) are the host's to use for now.
 
 ## Trying it
 
