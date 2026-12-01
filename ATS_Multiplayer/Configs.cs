@@ -27,10 +27,10 @@ internal static class Configs
     public const string ConnectionAddress = "Address";
 
     /// <summary>
-    /// The connection this game started with (read once, as the transport is made at the plugin's start; a change takes
-    /// effect at the next start of the game).
+    /// N-04: the player wants Steam (the players' default). Used whenever Steam runs in this game; otherwise the host's address
+    /// (<see cref="TransportSwitch"/>). Takes effect at once out of a session.
     /// </summary>
-    public static bool UseSteam { get; private set; }
+    public static bool WantsSteam => s_Connection.Value != ConnectionAddress;
 
     /// <summary>The Picks setting's choices, as the Mods tab's dropdown shows them (the user, 2026-12-01).</summary>
     public const string PicksVote = "Majority vote (host breaks ties)";
@@ -106,7 +106,7 @@ internal static class Configs
         set => s_RoomPassword.Value = value ?? "";
     }
 
-    /// <summary>The Connection setting as it is now (it takes effect at the next start: <see cref="UseSteam"/> is this start's).</summary>
+    /// <summary>The Connection setting: <see cref="ConnectionSteam"/> or <see cref="ConnectionAddress"/>.</summary>
     public static string Connection
     {
         get => s_Connection.Value;
@@ -126,10 +126,11 @@ internal static class Configs
         // tooltip; a value range shows as a slider and a list as a dropdown. So: keys a player reads as labels, in the order
         // a player needs them (joining, then hosting, then the host's rules), and no range on the port.
         s_PlayerName = config.Bind("Multiplayer", "Your Name", "Player", "Your name in a session: the others see it beside your pointer and in the player list.");
-        s_Connection = config.Bind("Multiplayer", "Connection", ConnectionAddress, new ConfigDescription(
-            "How the players reach each other. Steam: through Steam, by the room's name. Address: by the host's address on the network (a local network, or a port open on the host's router). A change takes effect when the game starts again.",
-            new AcceptableValueList<string>(ConnectionAddress, ConnectionSteam)));
-        UseSteam = s_Connection.Value == ConnectionSteam;
+        // N-04: Steam for players (rooms by name, invites and Join Game), the address for local networks and tests. The
+        // Multiplayer screen changes it too; when Steam is not running (a copy from another store) the address is used
+        s_Connection = config.Bind("Multiplayer", "Connection", ConnectionSteam, new ConfigDescription(
+            "How the players reach each other. Steam: by the room's name, and Steam friends (invite them, or they use Join Game in Steam's friends list). Address: by the host's address on the network (a local network, or a port open on the host's router). The Multiplayer screen changes it too. When Steam is not running, the address is used.",
+            new AcceptableValueList<string>(ConnectionSteam, ConnectionAddress)));
         s_JoinAddress = config.Bind("Multiplayer", "Host Address", "127.0.0.1:7777", "The address of the host you join: their computer's address on the network, with the port (like 192.168.1.20:7777). The Multiplayer screen starts with it.");
         s_Port = config.Bind("Multiplayer", "Port When Hosting", "7777", "When you host: the port the others join on (a number from 1024 to 65535; open it on your router to play over the internet).");
         s_RoomName = config.Bind("Multiplayer", "Room Name", "", "On Steam, when you host: your room's name, which the others type to join (empty: a random one, shown when you host).");

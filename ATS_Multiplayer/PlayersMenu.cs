@@ -38,6 +38,7 @@ internal class PlayersMenu : Popup
     private Button m_Template;
     private Button m_Close;
     private Button m_PanelToggle;
+    private Button m_Invite;
     private TMP_Text m_Title;
     private TMP_Text m_Notice;
     private TMP_FontAsset m_NameFont;
@@ -241,6 +242,11 @@ internal class PlayersMenu : Popup
         m_PanelToggle.gameObject.AddComponent<LayoutElement>().preferredHeight = 46f;
         m_PanelToggle.transform.SetParent(m_Main, false);
 
+        // N-03: on Steam, Steam's own invite dialog for the room (any player in it may invite)
+        m_Invite = MakeButton("InviteFriends", "Invite Steam friends", OnInvite);
+        m_Invite.gameObject.AddComponent<LayoutElement>().preferredHeight = 46f;
+        m_Invite.transform.SetParent(m_Main, false);
+
         m_Close.transform.SetAsLastSibling();
     }
 
@@ -438,9 +444,24 @@ internal class PlayersMenu : Popup
         bool fresh = session.Notice.Length > 0 && now - session.NoticeAt < 20f;
         m_Notice.text = fresh ? session.Notice : "";
         m_Notice.gameObject.SetActive(fresh);
+        bool invite = TransportSwitch.Instance != null && TransportSwitch.Instance.CanInviteFriends;
+        m_Invite.gameObject.SetActive(invite);
+        if (invite)
+        {
+            m_Invite.transform.SetSiblingIndex(sibling++);
+        }
+
         m_PanelToggle.transform.SetSiblingIndex(sibling++);
         m_Notice.transform.SetSiblingIndex(sibling);
         m_Close.transform.SetAsLastSibling();
+    }
+
+    private void OnInvite()
+    {
+        Session.Tell(TransportSwitch.Instance.OpenInviteDialog()
+            ? "Steam's invite window is open: pick the friends to invite. They can also use Join Game on you in Steam's friends list."
+            : "Steam's overlay is off for this game, so its invite window cannot open: your friends can use Join Game on you in Steam's friends list.");
+        Refresh();
     }
 
     /// <summary>Where a player is, how long they have been in, their round trip.</summary>
@@ -519,10 +540,23 @@ internal class PlayersMenu : Popup
                 ["kick"] = r.Kick.gameObject.activeSelf ? r.KickLabel.text : null,
             }).ToList(),
             ["panelToggle"] = menu.m_PanelToggle.GetComponentInChildren<TMP_Text>(true).text,
+            ["inviteFriends"] = menu.m_Invite.gameObject.activeSelf,
             ["notice"] = menu.m_Notice.gameObject.activeSelf ? menu.m_Notice.text : "",
             ["width"] = menu.m_Main.rect.width,
             ["height"] = menu.m_Main.rect.height,
         };
+    }
+
+    /// <summary>For the control tools: presses Invite Steam friends as a click does; null, or why it cannot.</summary>
+    public static string PressInvite()
+    {
+        if (Current == null || !Current.Open || !Current.m_Invite.gameObject.activeSelf)
+        {
+            return "no Invite Steam friends in the open menu (only in a session on Steam)";
+        }
+
+        Current.m_Invite.onClick.Invoke();
+        return null;
     }
 
     /// <summary>For the control tools: presses a row's Kick as a click does (twice kicks).</summary>

@@ -30,7 +30,7 @@ internal static class ControlTools
             "{\"type\":\"object\",\"properties\":{\"address\":{\"type\":\"string\"}},\"required\":[\"address\"]}",
             args => Start("join", () => Session.Instance.Join(Str(args, "address") ?? throw new ArgumentException("give {address}"))));
         Add(addTool, "leave", "Leave the session (a host closes it). A guest's game goes back to its own profile.", false, null, _ => Start("leave", () => Session.Instance.Leave()));
-        Add(addTool, "configure", "Set this copy's player name, the port it hosts on, its player ID (two copies on one machine need different ports to host and different IDs), or the address the Multiplayer screen's Join field starts with ({joinAddress}); {picks}: the host's Picks setting (vote, host or anyone, as its dropdown's choices); {connection: Steam | Address}: the Connection setting, used from the next start; N-02: {roomName} (hosting on Steam), {joinRoom} (the Steam room the Join field starts with), {password} (the session's password: asked when hosting, given when joining; empty for none).", false,
+        Add(addTool, "configure", "Set this copy's player name, the port it hosts on, its player ID (two copies on one machine need different ports to host and different IDs), or the address the Multiplayer screen's Join field starts with ({joinAddress}); {picks}: the host's Picks setting (vote, host or anyone, as its dropdown's choices); {connection: Steam | Address}: the Connection setting (N-04), the connection in use at once out of a session (Steam only when Steam runs in this copy); N-02: {roomName} (hosting on Steam), {joinRoom} (the Steam room the Join field starts with), {password} (the session's password: asked when hosting, given when joining; empty for none).", false,
             "{\"type\":\"object\",\"properties\":{\"name\":{\"type\":\"string\"},\"port\":{\"type\":\"integer\"},\"playerId\":{\"type\":\"string\"},\"joinAddress\":{\"type\":\"string\"},\"picks\":{\"type\":\"string\"},\"connection\":{\"type\":\"string\"},\"roomName\":{\"type\":\"string\"},\"joinRoom\":{\"type\":\"string\"},\"password\":{\"type\":\"string\"}}}",
             Configure);
         Add(addTool, "players", "U-04: the players panel as this game shows it (shown or hidden, its title, each player with the host's mark and the round trip, where the host is, the votes, its buttons, the latest notice); {visible: true|false} shows or hides it, as the Players Key does.", false,
@@ -44,8 +44,8 @@ internal static class ControlTools
 
                 return Json(PlayersPanel.Instance.Report());
             });
-        Add(addTool, "players_menu", "U-05: the Players menu as this game shows it (open or not, each row: the player, where they are, how long in, round trip, the host's Kick button and its label), the roster's counts; {open: true|false} opens or closes it as the game menu's Players button does; {press_kick: actor} presses that row's Kick as a click does (twice within 4 s kicks); {toggle_panel: true} presses its corner-list button.", false,
-            "{\"type\":\"object\",\"properties\":{\"open\":{\"type\":\"boolean\"},\"press_kick\":{\"type\":\"integer\"},\"toggle_panel\":{\"type\":\"boolean\"}}}",
+        Add(addTool, "players_menu", "U-05: the Players menu as this game shows it (open or not, each row: the player, where they are, how long in, round trip, the host's Kick button and its label), the roster's counts; {open: true|false} opens or closes it as the game menu's Players button does; {press_kick: actor} presses that row's Kick as a click does (twice within 4 s kicks); {toggle_panel: true} presses its corner-list button; {press_invite: true} presses Invite Steam friends (N-03, shown in a session on Steam).", false,
+            "{\"type\":\"object\",\"properties\":{\"open\":{\"type\":\"boolean\"},\"press_kick\":{\"type\":\"integer\"},\"toggle_panel\":{\"type\":\"boolean\"},\"press_invite\":{\"type\":\"boolean\"}}}",
             args =>
             {
                 JObject json = Parse(args);
@@ -67,6 +67,11 @@ internal static class ControlTools
                     why = PlayersMenu.PressKick(actor);
                 }
 
+                if (why == null && json.Value<bool?>("press_invite") == true)
+                {
+                    why = PlayersMenu.PressInvite();
+                }
+
                 if (why == null && json.Value<bool?>("toggle_panel") == true)
                 {
                     PlayersPanel.Instance.Visible = !PlayersPanel.Instance.Visible;
@@ -82,24 +87,43 @@ internal static class ControlTools
                 report["panelVisible"] = PlayersPanel.Instance.Visible;
                 return Json(report);
             });
-        Add(addTool, "steam", "N-01: the Steam connection: whether Steam runs, this account, the lobby of the room hosted or joined (and its room name), the connections, messages and bytes over Steam, the last lobby search; {loopback: [sizes], reliable: true} sends messages of those sizes through a pair of Steam connections inside this game (Steam's own loopback) with the layer's send and receive code and compares them. Only with the Connection setting on Steam at the game's start.", false,
-            "{\"type\":\"object\",\"properties\":{\"loopback\":{\"type\":\"array\",\"items\":{\"type\":\"integer\"}},\"reliable\":{\"type\":\"boolean\"}}}",
+        Add(addTool, "steam", "N-01, N-03: the Steam connection whichever is in use: whether Steam runs, this account, the lobby of the room hosted or joined (and its room name), the connections, messages and bytes over Steam, the last lobby search, and its friends (whether invites can be sent, the overlay, the rich presence friends read, the friends' requests and the last); {loopback: [sizes], reliable: true} sends messages of those sizes through a pair of Steam connections inside this game (Steam's own loopback) with the layer's send and receive code and compares them; {invite: true} opens Steam's invite dialog for the room; TEST AID {friendJoin: '<lobby id>', allowOwnAccount: true}: a friend's request for that lobby as Steam makes one for an invite or Join Game (allowOwnAccount: a room of this Steam account goes on to the join, which refuses it: two copies on one computer share one account). With the game's handling of it (friend_joins).", false,
+            "{\"type\":\"object\",\"properties\":{\"loopback\":{\"type\":\"array\",\"items\":{\"type\":\"integer\"}},\"reliable\":{\"type\":\"boolean\"},\"invite\":{\"type\":\"boolean\"},\"friendJoin\":{\"type\":\"string\"},\"allowOwnAccount\":{\"type\":\"boolean\"},\"source\":{\"type\":\"string\"}}}",
             args =>
             {
-                if (Session.Instance.Layer is not Steam.SteamService steam)
+                Steam.SteamService steam = TransportSwitch.Instance.SteamLayer;
+                if (!TransportSwitch.SteamRunning)
                 {
-                    throw new InvalidOperationException("this game started with the Connection setting on Address: set it to Steam and start the game again");
+                    throw new InvalidOperationException("Steam is not running in this game");
                 }
 
                 JObject json = Parse(args);
                 Dictionary<string, object> report = steam.Report();
+                report["inUse"] = TransportSwitch.UsingSteam;
                 if (json["loopback"] is JArray sizes)
                 {
                     report["loopback"] = steam.Loopback(sizes.Select(t => (int)t).ToArray(), json.Value<bool?>("reliable") ?? true);
                 }
 
+                if (json.Value<bool?>("invite") == true)
+                {
+                    report["inviteDialogOpened"] = TransportSwitch.Instance.OpenInviteDialog();
+                }
+
+                if (json.Value<string>("friendJoin") is { } lobby)
+                {
+                    if (!ulong.TryParse(lobby, out ulong lobbyId) || lobbyId == 0)
+                    {
+                        throw new ArgumentException("friendJoin: a lobby's id (the host's steam report: lobby)");
+                    }
+
+                    steam.RequestFriendJoin(lobbyId, json.Value<string>("source"), json.Value<bool?>("allowOwnAccount") == true);
+                    report["friendJoinRequested"] = lobby;
+                }
+
                 return Json(report);
             });
+        Add(addTool, "friend_joins", "N-03: the game's handling of friends' requests to join (Steam invites, Join Game, a start by Steam): what it is waiting to join, what it asked the player, how many came and were joined, and the last events.", true, null, _ => Json(FriendJoins.Report()));
         Add(addTool, "test_host_save", "TEST AID: on the host, write the profile's progress and world map as the game does after a change (nothing is changed), so the guests are sent the world again.", false, null, TestHostSave);
         Add(addTool, "test_guest_action", "TEST AID: on a guest, try what only the host may do ({action: 'load_game' | 'save'}) and report whether it was refused.", false,
             "{\"type\":\"object\",\"properties\":{\"action\":{\"type\":\"string\"}},\"required\":[\"action\"]}",
@@ -119,7 +143,7 @@ internal static class ControlTools
             "{\"type\":\"object\",\"properties\":{\"seconds\":{\"type\":\"number\"}}}",
             args =>
             {
-                if (Session.Instance.Layer is not RealtimeService.Scripts.DirectLayer.DirectService direct)
+                if (TransportSwitch.Instance.Active is not RealtimeService.Scripts.DirectLayer.DirectService direct)
                 {
                     throw new InvalidOperationException("only the Direct connection can lose its connection on purpose");
                 }
@@ -437,17 +461,18 @@ internal static class ControlTools
 
         if (json.Value<string>("connection") is { } connection)
         {
-            // N-01: the setting (written to the shared config file at once); the transport changes at the next start
+            // N-04: the setting, made the connection in use at once when nothing is under way (Session.SelectTransport)
             Configs.Connection = connection.Equals("steam", StringComparison.OrdinalIgnoreCase) ? Configs.ConnectionSteam
                 : connection.Equals("address", StringComparison.OrdinalIgnoreCase) || connection.Equals("direct", StringComparison.OrdinalIgnoreCase) ? Configs.ConnectionAddress
                 : throw new ArgumentException("connection: Steam or Address");
+            Session.Instance.SelectTransport().Forget();
         }
 
         return Json(new Dictionary<string, object>
         {
             ["name"] = Configs.PlayerName, ["port"] = Configs.Port, ["playerId"] = Configs.PlayerId, ["joinAddress"] = Configs.JoinAddress,
             ["roomName"] = Configs.RoomName, ["joinRoom"] = Configs.JoinRoom, ["passwordSet"] = RoomPassword.IsSet,
-            ["connection"] = Configs.Connection, ["connectionThisStart"] = Configs.UseSteam ? Configs.ConnectionSteam : Configs.ConnectionAddress,
+            ["connection"] = Configs.Connection, ["transport"] = TransportSwitch.UsingSteam ? Configs.ConnectionSteam : Configs.ConnectionAddress, ["steamRunning"] = TransportSwitch.SteamRunning,
         });
     }
 
@@ -467,7 +492,7 @@ internal static class ControlTools
             ["inRoom"] = session.InRoom,
             ["isHost"] = session.IsHost,
             ["room"] = session.RoomName,
-            ["connection"] = Configs.UseSteam ? Configs.ConnectionSteam : Configs.ConnectionAddress,
+            ["transport"] = TransportSwitch.UsingSteam ? Configs.ConnectionSteam : Configs.ConnectionAddress,
             ["connectionSetting"] = Configs.Connection,
             ["connection"] = session.Connection.CurrentState.ToString(),
             // E-03: getting back in after a drop

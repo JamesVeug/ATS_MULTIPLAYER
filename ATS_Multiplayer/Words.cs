@@ -26,6 +26,12 @@ internal static class Words
     public static string HostingSteam { get; private set; }
     public static string JoinCaptionSteam { get; private set; }
     public static string PasswordCaption { get; private set; }
+    public static string ConnectionCaption { get; private set; }
+    public static string ConnectionSteam { get; private set; }
+    public static string ConnectionAddress { get; private set; }
+    public static string ConnectionNoSteam { get; private set; }
+    public static string UseSteamButton { get; private set; }
+    public static string UseAddressButton { get; private set; }
 
     /// <summary>Called in the plugin's Awake: the API adds the texts to the game's with its own, before the menu first loads.</summary>
     public static void Register()
@@ -49,6 +55,13 @@ internal static class Words
         HostingSteam = Add("HostingSteam", "Hosting room {0} on Steam. Others join with that name.");
         JoinCaptionSteam = Add("JoinCaptionSteam", "Join a room on Steam by its name");
         PasswordCaption = Add("PasswordCaption", "Password (when you host: asked of the others; empty: none)");
+        // N-04: the connection, chosen in the screen
+        ConnectionCaption = Add("ConnectionCaption", "How you connect");
+        ConnectionSteam = Add("ConnectionSteam", "Steam: rooms by name, and your Steam friends.");
+        ConnectionAddress = Add("ConnectionAddress", "The host's address: a local network or an open port.");
+        ConnectionNoSteam = Add("ConnectionNoSteam", "The host's address (Steam is not running here).");
+        UseSteamButton = Add("UseSteamButton", "Use Steam");
+        UseAddressButton = Add("UseAddressButton", "Use address");
     }
 
     private static string Add(string name, string english) => LocalizationManager.NewString(Plugin.PLUGIN_GUID, "Menu", name, english);

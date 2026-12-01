@@ -27,6 +27,7 @@ internal class Session : MonoBehaviour
     private float m_StrandedSince = -1f;
     private bool m_ReturningHome;
     private bool m_ReturnFailed;
+    private float m_NextTransportCheck;
 
     /// <summary>A host or join started here is still running.</summary>
     public bool Busy { get; private set; }
@@ -52,6 +53,30 @@ internal class Session : MonoBehaviour
     public bool IsHost => InRoom && m_Layer.LocalPlayerIsHost;
     public bool IsGuest => InRoom && !m_Layer.LocalPlayerIsHost;
     public string RoomName => InRoom ? m_Layer.CurrentRoom?.Name : null;
+
+    /// <summary>N-04: the connection in use is Steam.</summary>
+    public bool UsingSteam => TransportSwitch.UsingSteam;
+
+    /// <summary>
+    /// N-04: the connection the setting asks for (Steam whenever it runs, unless the player chose the address), made the one
+    /// in use when nothing is under way: no room, no host or join running, no recovery, not on or changing to the session's
+    /// profile. False when it cannot change now.
+    /// </summary>
+    public async UniTask<bool> SelectTransport()
+    {
+        bool steam = Configs.WantsSteam && TransportSwitch.SteamRunning;
+        if (steam == UsingSteam)
+        {
+            return true;
+        }
+
+        if (InRoom || Busy || m_Connection.IsRecovering || SessionProfile.Active || SessionProfile.Changing || m_World.Loading)
+        {
+            return false;
+        }
+
+        return await TransportSwitch.Instance.Select(steam);
+    }
 
     public void Init(RealtimeManager manager)
     {
@@ -168,7 +193,7 @@ internal class Session : MonoBehaviour
             return "this game is still leaving the last session";
         }
 
-        if (hosting && !Configs.UseSteam && Configs.Port == 0)
+        if (hosting && !UsingSteam && Configs.Port == 0)
         {
             return "the setting Port When Hosting is not a number from 1024 to 65535";
         }
@@ -193,14 +218,15 @@ internal class Session : MonoBehaviour
             return Result.Failure(-1, why);
         }
 
+        await SelectTransport();
         Busy = true;
         try
         {
             ApplyConfig();
             // N-02: on Steam the room has the host's name for it (or a random one); on the address it is the address
-            Result result = await m_Connection.CreateRoom(Configs.UseSteam && Configs.RoomName.Length > 0 ? Configs.RoomName : null, allowRetrying: false);
+            Result result = await m_Connection.CreateRoom(UsingSteam && Configs.RoomName.Length > 0 ? Configs.RoomName : null, allowRetrying: false);
             Tell(result.Successful
-                ? Configs.UseSteam ? $"Hosting room {RoomName} on Steam. Others join with that name." : $"Hosting a session at {RoomName}. Others join with that address."
+                ? UsingSteam ? $"Hosting room {RoomName} on Steam. Others join with that name." : $"Hosting a session at {RoomName}. Others join with that address."
                 : $"Could not host: {result.Message}");
             return result;
         }
@@ -226,9 +252,10 @@ internal class Session : MonoBehaviour
 
         if (string.IsNullOrWhiteSpace(address))
         {
-            return Result.Failure(-1, Configs.UseSteam ? "give the name of the host's room" : "give the host's address, like 192.168.1.20:7777");
+            return Result.Failure(-1, UsingSteam ? "give the name of the host's room" : "give the host's address, like 192.168.1.20:7777");
         }
 
+        await SelectTransport();
         Busy = true;
         m_ShowWhyAtHome = false;
         try
@@ -327,6 +354,13 @@ internal class Session : MonoBehaviour
         if (m_Layer == null)
         {
             return;
+        }
+
+        // N-04: the connection follows the setting whenever nothing is under way (Steam starts a moment after the mods load)
+        if (Time.realtimeSinceStartup >= m_NextTransportCheck)
+        {
+            m_NextTransportCheck = Time.realtimeSinceStartup + 0.5f;
+            SelectTransport().Forget();
         }
 
         // The session's profile belongs to being a guest in a room. Out of the room with nothing under way (the host

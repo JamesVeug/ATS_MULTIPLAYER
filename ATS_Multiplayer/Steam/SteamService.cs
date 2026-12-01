@@ -23,11 +23,18 @@ internal partial class SteamService : HostRelayService
 {
     protected override string LayerName => "SteamService";
 
-    protected override bool TransportValid => SteamManager.Initialized;
+    /// <summary>
+    /// Steam runs in this game: the game's <c>SteamManager</c> was made (only a copy started on Steam makes it: the game's
+    /// platform service) and its Steam start succeeded. Never <c>SteamManager.Initialized</c>: its getter makes a manager when
+    /// there is none, which on a copy from another store fails to find Steam and quits the game.
+    /// </summary>
+    public static bool SteamRunning => SteamManager.s_instance != null && SteamManager.s_instance.m_bInitialized;
 
-    protected override string LocalUserID => SteamManager.Initialized ? SteamUser.GetSteamID().m_SteamID.ToString() : "";
+    protected override bool TransportValid => SteamRunning;
 
-    protected override string LocalDefaultName => SteamManager.Initialized ? SteamFriends.GetPersonaName() : "Player";
+    protected override string LocalUserID => SteamRunning ? SteamUser.GetSteamID().m_SteamID.ToString() : "";
+
+    protected override string LocalDefaultName => SteamRunning ? SteamFriends.GetPersonaName() : "Player";
 
     /// <summary>Steam refuses messages over 512 KB (k_cbMaxSteamNetworkingSocketsMessageSizeSend).</summary>
     protected override int MaxChunkSize => 256 * 1024;
@@ -56,7 +63,7 @@ internal partial class SteamService : HostRelayService
     /// <summary>Steam's callback for every connection of this process: the host's guests and a guest's host.</summary>
     private void EnsureCallbacks()
     {
-        if (m_StatusChanged == null && SteamManager.Initialized)
+        if (m_StatusChanged == null && SteamRunning)
         {
             m_StatusChanged = Callback<SteamNetConnectionStatusChangedCallback_t>.Create(OnStatusChanged);
         }
@@ -67,6 +74,7 @@ internal partial class SteamService : HostRelayService
         base.OnDestroy();
         m_StatusChanged?.Dispose();
         m_StatusChanged = null;
+        DisposeFriends();
     }
 
     private static object Key(HSteamNetConnection connection) => connection.m_HSteamNetConnection;
@@ -184,7 +192,7 @@ internal partial class SteamService : HostRelayService
 
     protected override void TransportReceive()
     {
-        if (!SteamManager.Initialized)
+        if (!SteamRunning)
         {
             return;
         }
@@ -293,7 +301,7 @@ internal partial class SteamService : HostRelayService
 
     protected override void TransportClosePeer(RelayPeer peer, string reason, bool linger)
     {
-        if (!SteamManager.Initialized)
+        if (!SteamRunning)
         {
             return;
         }
@@ -326,7 +334,7 @@ internal partial class SteamService : HostRelayService
 
     protected override void TransportCloseRoom(bool wasHost)
     {
-        bool valid = SteamManager.Initialized;
+        bool valid = SteamRunning;
         if (valid)
         {
             if (m_Listen != HSteamListenSocket.Invalid)
@@ -358,7 +366,7 @@ internal partial class SteamService : HostRelayService
 
     protected override void OnHostedRoomPropertiesChanged(RelayRoomProperties changed)
     {
-        if (m_Lobby == CSteamID.Nil || !SteamManager.Initialized)
+        if (m_Lobby == CSteamID.Nil || !SteamRunning)
         {
             return;
         }
@@ -384,7 +392,7 @@ internal partial class SteamService : HostRelayService
     /// </summary>
     public Dictionary<string, object> Loopback(int[] sizes, bool reliable)
     {
-        if (!SteamManager.Initialized)
+        if (!SteamRunning)
         {
             throw new InvalidOperationException("Steam is not running in this game");
         }
@@ -451,9 +459,9 @@ internal partial class SteamService : HostRelayService
 
     public Dictionary<string, object> Report() => new()
     {
-        ["steamRunning"] = SteamManager.Initialized,
+        ["steamRunning"] = SteamRunning,
         ["steamId"] = LocalUserID,
-        ["persona"] = SteamManager.Initialized ? SteamFriends.GetPersonaName() : null,
+        ["persona"] = SteamRunning ? SteamFriends.GetPersonaName() : null,
         ["lobby"] = m_Lobby == CSteamID.Nil ? null : m_Lobby.m_SteamID.ToString(),
         ["lobbyRoom"] = m_Lobby == CSteamID.Nil ? null : SteamMatchmaking.GetLobbyData(m_Lobby, LobbyKeyRoom),
         ["listening"] = m_Listen != HSteamListenSocket.Invalid,
@@ -463,5 +471,6 @@ internal partial class SteamService : HostRelayService
         ["bytesSent"] = BytesSent,
         ["bytesReceived"] = BytesReceived,
         ["lastSearch"] = m_LastSearch,
+        ["friends"] = FriendsReport(),
     };
 }

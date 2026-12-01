@@ -104,7 +104,7 @@ internal class PlayersPanel : MonoBehaviour
 
         m_Root.SetActive(true);
         float y = Pad;
-        m_Title.text = !session.IsHost ? "Multiplayer" : Configs.UseSteam ? $"Multiplayer: you host room {session.RoomName}" : $"Multiplayer: you host at {session.RoomName}";
+        m_Title.text = !session.IsHost ? "Multiplayer" : session.UsingSteam ? $"Multiplayer: you host room {session.RoomName}" : $"Multiplayer: you host at {session.RoomName}";
         // A long address wraps the title onto a second line: the rows go under it (U-05)
         float titleHeight = Mathf.Max(26f, m_Title.GetPreferredValues(m_Title.text, Width - 2f * Pad, 0f).y + 2f);
         ((RectTransform)m_Title.transform).sizeDelta = new Vector2(Width - 2f * Pad, titleHeight);

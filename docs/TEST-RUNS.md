@@ -2,6 +2,27 @@
 
 What has been seen working in the running game, newest first. Two copies on one machine through the ATS_MCP harness unless a run says otherwise (`CLAUDE.md`, Testing a change).
 
+## 2026-12-01: choosing the connection, Steam friends (N-04, N-03)
+
+Game 1.11.5R, mod 0.1.0. Host instance 2 on `MCP Test Tutorial`, guest instance 3 on `MCP Test 2`, one Steam account (JamesGames) for both, the game started by the harness outside Steam's overlay (`overlayEnabled` false). A friend's request made with the new test aid `steam {friendJoin: <lobby>, allowOwnAccount: true}` (the same code as Steam's callbacks from the lobby on; `allowOwnAccount` lets a room of this account through to the join, which refuses it), and once by a real start with `+connect_lobby <lobby>` on the command line (`game_launch {arguments}`). Two builds; the second told a failure that came while the game was starting.
+
+Seen:
+
+- **N-04, the screen.** The Multiplayer screen's new first row, "How you connect": on the address "The host's address: a local network, or a port open on…" (cut off: shortened since) with **Use Steam**; pressed, at once and without a restart, "Steam: rooms by name, and your Steam friends." with **Use address**, the Host row "Host a room on Steam, named (empty: a random name)" with its name field, the Join row "Join a room on Steam by its name" holding the Steam room to join ("Marsh Friends") in place of the address; the setting written with it (`Connection = Steam` in the copy's config); **Use address** brought the address rows back. `configure {connection}` changed it at once too (`transport` in its answer). Screenshots of both.
+- **N-03, Join Game offered.** The host on Steam (from the screen's Host, room "Marsh Friends"): Steam held this player's rich presence `connect` = `+connect_lobby 109775241814767259` (the room's lobby) and status "Playing a multiplayer session" (read back from Steam with `GetFriendRichPresence`).
+- **N-03, from the main menu.** The guest at its menu on the **address** got a friend's request for the host's lobby: the room's name read from the lobby ("Marsh Friends"), the connection changed to Steam, the Multiplayer screen opened with the room in the Join field and joined, entering the lobby directly ("Joining a friend's room by its lobby"); refused as one account's: "Could not join: Room 'Marsh Friends' is hosted by this Steam account. A second player needs their own Steam account." in the screen (screenshot). Without `allowOwnAccount` the request itself failed with the same reason, told in the screen.
+- **N-03, in a session.** The host copy hosting on the world map, a request for the guest copy's room: the game's question popup "Join a friend? A friend invited you to their session on Steam. Close your session and join them? Your guests go home." (screenshot); Confirm (`decision_answer`): the session closed and the join went from the world map, refused as this account's own.
+- **N-03, in a settlement.** The host copy in its own saved Marshlands settlement, out of any session: "… Save this settlement and join them?". Cancel: nothing changed, the settlement ran on. A second request, Confirm: the settlement saved and left by the game's Save & Quit, the main menu, the screen joining. That join found no room: restarting the host copy had taken the shared Steam account out of the lobby the guest copy hosted (`k_EChatRoomEnterResponseDoesntExist`, and a search by name then listed nothing). With a lobby made again, the same request from the menu got the account refusal above.
+- **N-03, a start by Steam.** The host copy started with `+connect_lobby <the guest copy's lobby>`: "Started by Steam to join a friend's room", resolved within 6 s of the start while the game was still starting, refused as this account's room; on the first build only logged, on the second told in the Multiplayer screen once the menu was up (screenshot).
+- **N-03, inviting.** The guest copy hosting on Steam, on its world map: the Players menu showed **Invite Steam friends** above "Hide the corner list"; pressed: "Steam's overlay is off for this game, so its invite window cannot open: your friends can use Join Game on you in Steam's friends list." (screenshot). Off the address the button is not shown.
+
+Not seen:
+
+- A second account's join by any of these ways, so a friend's game actually getting in (Q-02).
+- Steam's overlay invite dialog itself, and an invite or Join Game made by Steam's own friends list (the copies here start outside Steam's overlay, and one account cannot invite itself).
+- A copy where Steam does not run (another store): the screen would say "The host's address (Steam is not running here)." with Use Steam greyed.
+- A friend's request while a join or a load is under way (it waits up to 4 minutes for the game to be free).
+
 ## 2026-12-01: the Players menu and the kick, a Steam connection, a room's name and password (U-05, N-01, N-02)
 
 Game 1.11.5R, mod 0.1.0. Host instance 2 on `MCP Test Tutorial`, guest instance 3 on `MCP Test 2`, one Steam account (JamesGames) for both. Seven runs: the Direct transport on port 7790 for U-05 and the password, Steam for N-01 and the room's name (each copy's own config folder, `BepInEx_P2` and `BepInEx_P3`, set with `Connection = Steam`). A new Marshlands settlement embarked on the host's test profile (`world_embark`) for the settlement half of U-05, later saved and quit.

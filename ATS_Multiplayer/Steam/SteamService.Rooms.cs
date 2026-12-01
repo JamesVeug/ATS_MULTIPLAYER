@@ -39,7 +39,7 @@ internal partial class SteamService
         }
 
         Log("Waiting for Steam.");
-        if (!await WaitWhile(() => !SteamManager.Initialized))
+        if (!await WaitWhile(() => !SteamRunning))
         {
             Result failure = Result.PermanentFailure(-1, "Steam is not running: start the game through Steam to play over Steam.");
             LogError(failure.Message);
@@ -115,6 +115,24 @@ internal partial class SteamService
         m_RoomOperationRunning = true;
         try
         {
+            // N-03: a friend's room (an invite, Join Game): its lobby is known, so it is entered without a search
+            if (TakeFriendLobby(roomName, out CSteamID friendLobby))
+            {
+                Log("Joining a friend's room by its lobby: " + roomName + " (lobby " + friendLobby + ")");
+                Result direct = await JoinLobby(friendLobby, roomName);
+                if (direct || direct.IsPermanent)
+                {
+                    if (!direct)
+                    {
+                        LogError("[" + direct.ErrorCode + "] " + direct.Message);
+                    }
+
+                    return direct;
+                }
+
+                Log("Could not enter the friend's lobby (" + direct.Message + "): looking for the room by its name.");
+            }
+
             Log("Looking for room: " + roomName);
             LobbySearch search = await FindLobbies(roomName);
             if (!search.Result)

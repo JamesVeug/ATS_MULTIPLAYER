@@ -7,7 +7,6 @@ using HarmonyLib;
 using RealtimeService;
 using RealtimeService.Scenes;
 using RealtimeService.Scripts;
-using RealtimeService.Scripts.DirectLayer;
 using UnityEngine;
 
 namespace ATS_Multiplayer;
@@ -50,6 +49,7 @@ public class Plugin : BaseUnityPlugin
         gameObject.AddComponent<Session>().Init(manager);
         gameObject.AddComponent<PlayersPanel>();
         gameObject.AddComponent<MenuDoor>();
+        gameObject.AddComponent<FriendJoins>();
         Log.LogInfo($"Multiplayer {PLUGIN_VERSION} loaded: {Configs.WindowKey} shows and hides the players in a session.");
     }
 
@@ -67,19 +67,11 @@ public class Plugin : BaseUnityPlugin
         GameObject root = new GameObject("RealtimeManager");
         root.transform.SetParent(transform);
 
-        // The transport: one child holding the IRealtimeLayer everything else looks up, chosen once by the Connection
-        // setting (N-01): Steam (a lobby found by the room's name, Steam's relay between the games), or the host's address
-        // (the Direct transport: the host listens on Port When Hosting and the others connect to its address)
-        GameObject layer = new GameObject(Configs.UseSteam ? "SteamService" : "DirectService");
-        layer.transform.SetParent(root.transform);
-        if (Configs.UseSteam)
-        {
-            layer.AddComponent<Steam.SteamService>();
-        }
-        else
-        {
-            layer.AddComponent<DirectService>();
-        }
+        // The transport: one child holding the IRealtimeLayer everything else looks up, passing every call to the connection
+        // chosen now (N-04, the Connection setting and the Multiplayer screen): Steam (N-01: a lobby found by the room's name,
+        // Steam's relay between the games) or the host's address (the Direct transport: the host listens on Port When
+        // Hosting and the others connect to its address)
+        TransportSwitch.Create(root.transform);
 
         root.AddComponent<RealtimeConnectionController>();
         root.AddComponent<PlayerManager>();

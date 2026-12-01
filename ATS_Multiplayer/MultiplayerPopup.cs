@@ -12,8 +12,8 @@ using UnityEngine.UI;
 namespace ATS_Multiplayer;
 
 /// <summary>
-/// The Multiplayer screen of the main menu (docs/BACKLOG.md, U-01): the player's name, Host, and Join with the host's
-/// address. Made from the game's own parts: a copy of the menu's Profiles popup (its frame, header, close button and
+/// The Multiplayer screen of the main menu (docs/BACKLOG.md, U-01): how the players connect (N-04: Steam or the host's
+/// address, changed here at once), the player's name, Host, Join with the host's address or Steam room, and a password. Made from the game's own parts: a copy of the menu's Profiles popup (its frame, header, close button and
 /// blend, so it opens, animates and closes as the game's popups do, Esc included through the close button's
 /// <c>BackableButton</c>), its rows copies of a profile slot (caption, text field, button).
 /// </summary>
@@ -24,6 +24,10 @@ internal class MultiplayerPopup : Popup
     private const float RowHeight = 80f;
     private const float RowGap = 10f;
 
+    private TMP_Text m_ConnectionCaption;
+    private TMP_Text m_ConnectionLine;
+    private Button m_Connection;
+    private LocalizationText m_ConnectionLabel;
     private TMP_Text m_NameCaption;
     private TMP_Text m_HostCaption;
     private TMP_Text m_JoinCaption;
@@ -38,6 +42,9 @@ internal class MultiplayerPopup : Popup
     private Button m_Join;
     private LocalizationText m_HostLabel;
     private float m_NextRefresh;
+
+    // The connection the fields were last filled for: the Join field holds the address or the Steam room's name
+    private bool m_FieldsForSteam;
 
     public bool Open => content != null && IsShown();
 
@@ -89,7 +96,7 @@ internal class MultiplayerPopup : Popup
 
     private void BuildContent()
     {
-        content.sizeDelta = new Vector2(1000f, 730f);
+        content.sizeDelta = new Vector2(1000f, 820f);
 
         // The header and the close button (with the game's BackableButton: Esc presses it)
         LocalizationText header = content.Find("HeaderText").GetComponent<LocalizationText>();
@@ -113,39 +120,38 @@ internal class MultiplayerPopup : Popup
 
         Transform slot = content.Find("Main/Slots/ProfileSlot");
 
-        // Your name
+        // How the players connect (N-04): a line saying which, and a button for the other
         Transform row = Row(slot, rowsRect, 0);
+        m_ConnectionCaption = Caption(row);
+        m_ConnectionLine = Line(row);
+        Destroy(row.Find("Name").gameObject);
+        m_Connection = RowButton(row, Words.UseAddressButton, OnConnection, out m_ConnectionLabel);
+
+        // Your name
+        row = Row(slot, rowsRect, 1);
         m_NameCaption = Caption(row);
         m_Name = Field(row, 24);
         m_Name.onEndEdit.AddListener(text => Configs.PlayerName = text);
         Destroy(row.Find("Pick").gameObject);
 
-        // Host: on Steam the room's name (N-02); on the address, the port others join on
-        row = Row(slot, rowsRect, 1);
+        // Host: on Steam the room's name (N-02); on the address, the port others join on (a line); each shown by the connection
+        row = Row(slot, rowsRect, 2);
         m_HostCaption = Caption(row);
         m_HostLine = Line(row);
-        if (Configs.UseSteam)
-        {
-            m_RoomName = Field(row, 32);
-            m_RoomName.onEndEdit.AddListener(text => Configs.RoomName = text);
-            m_HostLine.gameObject.SetActive(false);
-        }
-        else
-        {
-            Destroy(row.Find("Name").gameObject);
-        }
+        m_RoomName = Field(row, 32);
+        m_RoomName.onEndEdit.AddListener(text => Configs.RoomName = text);
 
         m_Host = RowButton(row, Words.HostButton, OnHost, out m_HostLabel);
 
         // Join: the host's address, or on Steam its room's name
-        row = Row(slot, rowsRect, 2);
+        row = Row(slot, rowsRect, 3);
         m_JoinCaption = Caption(row);
         m_Address = Field(row, 64);
         m_Address.onEndEdit.AddListener(text => SetJoinField(text));
         m_Join = RowButton(row, Words.JoinButton, OnJoin, out _);
 
         // The session's password (N-02): asked of the others when hosting, given when joining
-        row = Row(slot, rowsRect, 3);
+        row = Row(slot, rowsRect, 4);
         m_PasswordCaption = Caption(row);
         m_PasswordCaption.rectTransform.sizeDelta = new Vector2(800f, 26f);
         m_Password = Field(row, 64);
@@ -161,7 +167,7 @@ internal class MultiplayerPopup : Popup
         status.anchorMin = new Vector2(0f, 1f);
         status.anchorMax = new Vector2(1f, 1f);
         status.pivot = new Vector2(0.5f, 1f);
-        status.anchoredPosition = new Vector2(0f, -(4f * (RowHeight + RowGap) + 4f));
+        status.anchoredPosition = new Vector2(0f, -(5f * (RowHeight + RowGap) + 4f));
         status.sizeDelta = new Vector2(-20f, 76f);
         m_Status.enableWordWrapping = true;
         m_Status.alignment = TextAlignmentOptions.TopLeft;
@@ -266,11 +272,11 @@ internal class MultiplayerPopup : Popup
     public override GameObject GetMainParent() => content.gameObject;
 
     /// <summary>What the Join field holds: the host's address, or on Steam its room's name.</summary>
-    private static string JoinField => Configs.UseSteam ? Configs.JoinRoom : Configs.JoinAddress;
+    private static string JoinField(bool steam) => steam ? Configs.JoinRoom : Configs.JoinAddress;
 
-    private static void SetJoinField(string text)
+    private void SetJoinField(string text)
     {
-        if (Configs.UseSteam)
+        if (m_FieldsForSteam)
         {
             Configs.JoinRoom = text;
         }
@@ -283,15 +289,30 @@ internal class MultiplayerPopup : Popup
     public void Show()
     {
         m_Name.text = Configs.PlayerName;
-        m_Address.text = JoinField;
+        m_FieldsForSteam = Session.Instance != null && Session.Instance.UsingSteam;
+        m_Address.text = JoinField(m_FieldsForSteam);
         m_Password.text = Configs.RoomPassword;
-        if (m_RoomName != null)
-        {
-            m_RoomName.text = Configs.RoomName;
-        }
-
+        m_RoomName.text = Configs.RoomName;
         Refresh();
         AnimateShow();
+    }
+
+    /// <summary>
+    /// N-03: a friend's room on Steam (an invite, Join Game): the screen opens with the room's name in the Join field and joins
+    /// it as its Join does. A password the room asks for is asked here, as for any join.
+    /// </summary>
+    public void ShowAndJoin(string room)
+    {
+        Configs.JoinRoom = room;
+        if (!Open)
+        {
+            Show();
+        }
+
+        m_FieldsForSteam = true;
+        m_Address.text = room;
+        Refresh();
+        JoinFromScreen(room).Forget();
     }
 
     public override void Hide()
@@ -307,10 +328,7 @@ internal class MultiplayerPopup : Popup
             Configs.PlayerName = m_Name.text;
             SetJoinField(m_Address.text);
             Configs.RoomPassword = m_Password.text;
-            if (m_RoomName != null)
-            {
-                Configs.RoomName = m_RoomName.text;
-            }
+            Configs.RoomName = m_RoomName.text;
         }
     }
 
@@ -331,18 +349,32 @@ internal class MultiplayerPopup : Popup
             return;
         }
 
+        bool steam = session.UsingSteam;
+        if (steam != m_FieldsForSteam)
+        {
+            // The connection changed (here, in the Mods tab or by a friend's invite): the Join field holds the other's
+            m_FieldsForSteam = steam;
+            m_Address.text = JoinField(steam);
+        }
+
+        m_ConnectionCaption.text = Words.Get(Words.ConnectionCaption);
+        m_ConnectionLine.text = Words.Get(steam ? Words.ConnectionSteam : TransportSwitch.SteamRunning ? Words.ConnectionAddress : Words.ConnectionNoSteam);
+        string connectionLabel = steam ? Words.UseAddressButton : Words.UseSteamButton;
+        if (m_ConnectionLabel.key != connectionLabel)
+        {
+            m_ConnectionLabel.key = connectionLabel;
+            m_ConnectionLabel.SetText();
+        }
+
+        m_Connection.interactable = !session.InRoom && !session.Busy && (steam || TransportSwitch.SteamRunning);
         m_NameCaption.text = Words.Get(Words.NameCaption);
-        bool steam = Configs.UseSteam;
         m_HostCaption.text = Words.Get(steam ? Words.HostCaptionSteam : Words.HostCaption);
         m_JoinCaption.text = Words.Get(steam ? Words.JoinCaptionSteam : Words.JoinCaption);
         m_PasswordCaption.text = Words.Get(Words.PasswordCaption);
         m_HostLine.text = session.IsHost ? Words.Get(steam ? Words.HostingSteam : Words.Hosting, session.RoomName) : Words.Get(Words.HostDescription, Configs.Port);
-        if (m_RoomName != null)
-        {
-            // On Steam: the name field until hosting, then the line with the room's name
-            m_RoomName.gameObject.SetActive(!session.IsHost);
-            m_HostLine.gameObject.SetActive(session.IsHost);
-        }
+        // On Steam: the name field until hosting, then the line with the room's name; on the address, the line
+        m_RoomName.gameObject.SetActive(steam && !session.IsHost);
+        m_HostLine.gameObject.SetActive(!steam || session.IsHost);
 
         string hostLabel = session.IsHost ? Words.CloseButton : Words.HostButton;
         if (m_HostLabel.key != hostLabel)
@@ -358,10 +390,7 @@ internal class MultiplayerPopup : Popup
         m_Name.interactable = !session.InRoom && !session.Busy;
         m_Address.interactable = !session.InRoom && !session.Busy;
         m_Password.interactable = !session.InRoom && !session.Busy;
-        if (m_RoomName != null)
-        {
-            m_RoomName.interactable = !session.InRoom && !session.Busy;
-        }
+        m_RoomName.interactable = !session.InRoom && !session.Busy;
 
         bool fresh = session.Notice.Length > 0 && Time.realtimeSinceStartup - session.NoticeAt < 60f;
         if (session.Busy)
@@ -380,6 +409,20 @@ internal class MultiplayerPopup : Popup
         {
             m_Status.text = "";
         }
+    }
+
+    /// <summary>N-04: the other connection, at once (the setting changes with it).</summary>
+    private void OnConnection()
+    {
+        Remember();
+        Configs.Connection = Session.Instance.UsingSteam ? Configs.ConnectionAddress : Configs.ConnectionSteam;
+        SwitchNow().Forget();
+    }
+
+    private async UniTaskVoid SwitchNow()
+    {
+        await Session.Instance.SelectTransport();
+        Refresh();
     }
 
     private void OnHost()
@@ -426,7 +469,7 @@ internal class MultiplayerPopup : Popup
     /// </summary>
     public static float ReopenUntil { get; set; } = -1f;
 
-    private static async UniTaskVoid JoinFromScreen(string address)
+    internal static async UniTaskVoid JoinFromScreen(string address)
     {
         Result result = await Session.Instance.Join(address);
         if (!result.Successful && (SessionProfile.Active || SessionProfile.Changing))
