@@ -15,6 +15,19 @@ The harness moved to `UNITY_BUILD_MCP`'s `ats` branch (worktree `C:\GitProjects\
 | `mp_harness guest key_press '{"key": "F8"}'` twice | `players_menu`: closed, then open ("Players: 2 in the session", Host and Guest), then closed again: the Players Key read through the Input System |
 | Found and fixed in the core | A press in a window without focus: the Input System's default disables the keyboard there; the press now ignores focus and puts the game's setting back after |
 
+## 2026-12-02: the votes on the pick's own window (P-06)
+
+Game 1.11.5R, mod 0.1.0, Direct transport, port 7790. Host instance 2 on `MCP Test Tutorial` (its Royal Woodlands settlement), guest instance 3 on `MCP Test 2`, Picks on majority vote. Picks opened by console on the host (`effect.cornerstones`, `newcomers.arrive`, `reputation.add 1`); the guest voted with the harness's pick tools (`{force: true}`), the windows opened by their HUD buttons' handlers (`test_call`). Five builds: the tag under the cornerstone card hid behind the Decline button's amber icon; on the button's top edge it covered "Pick" and, as the button's child, took its material and lost its colours; then above the button as a sibling, larger, without the dot the font lacks, and under Accept in the newcomers' window.
+
+Seen:
+
+- **Cornerstones**: the guest voted Peasant Supplies; the host's window (opened without voting) showed "Guest" in the guest's pink on a dark band just above Peasant Supplies' Pick (full-resolution crop). The guest changed to Decline: the tag moved above Decline on both games' windows, Peasant Supplies' gone. The host voted: the vote closed, no tag left (`votes`: `marks` empty).
+- **Blueprints**: the guest's vote for the Smelter tagged above its Pick on the guest's window, clear of the description.
+- **Newcomers**: the guest's vote for a group tagged on both windows; above Accept it covered the group's goods amounts, so it went under Accept (seen on the host's window), the amounts clear.
+- Every part equal after the votes closed.
+
+Not seen: an order slot's window (the harness's order tools close it again; the same code), several players on one option (the tag lists them side by side), the tag at a real 1080p screen (the copies render at 1920 x 1080 into screenshots; read from crops).
+
 ## 2026-12-01: the chat on every screen, and what the players choose (P-05)
 
 Game 1.11.5R, mod 0.1.0, Direct transport, port 7790. Host instance 2 on `MCP Test Tutorial` (its saved Royal Woodlands settlement), guest instance 3 on `MCP Test 2`. Cornerstone picks opened on the host with the console's `effect.cornerstones`; picks made with the harness's `pick_cornerstone` (the guest's with `{force: true}`), the host's Picks setting changed with `configure {picks}`. Two builds: the first drew the chat under the game's windows (below).

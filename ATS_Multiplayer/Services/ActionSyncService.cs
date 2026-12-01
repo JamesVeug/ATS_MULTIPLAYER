@@ -157,6 +157,7 @@ internal class ActionSyncService : ANetworkService
         GuestGhosts.Update();
         GuestPanels.Update();
         Votes.Update();
+        VoteMarks.Update();
         if (m_Pending.Count == 0)
         {
             return;

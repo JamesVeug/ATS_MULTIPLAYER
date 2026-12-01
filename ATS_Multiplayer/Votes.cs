@@ -81,6 +81,9 @@ internal static class Votes
     public sealed class VoteChoice
     {
         public string player;
+
+        /// <summary>P-06: the player's actor, for their pointer's colour on the pick's window.</summary>
+        public int actor = -1;
         public string option;
         public string label;
     }
@@ -663,7 +666,7 @@ internal static class Votes
             {
                 if (vote.Choices.TryGetValue(player.ActorID, out (string option, float at) choice))
                 {
-                    shown.choices.Add(new VoteChoice { player = player.Name, option = choice.option, label = Label(vote.Kind, vote.Slot, choice.option) });
+                    shown.choices.Add(new VoteChoice { player = player.Name, actor = player.ActorID, option = choice.option, label = Label(vote.Kind, vote.Slot, choice.option) });
                 }
                 else
                 {
@@ -690,6 +693,7 @@ internal static class Votes
         ["asked"] = s_Asked,
         ["refused"] = s_Refused,
         ["applied"] = s_Applied,
+        ["marks"] = VoteMarks.Report(),
         ["last"] = s_Last,
     };
 }
