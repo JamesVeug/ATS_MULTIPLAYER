@@ -61,6 +61,9 @@ internal static class AtsPackets
     /// <summary>U-05: where a player's game is and how long it has been in the session (to every other player).</summary>
     public const PacketCodes PlayerState = (PacketCodes)166;
 
+    /// <summary>P-03: what a player is doing in a settlement: selected, harvest circle, plan, remove target (unreliable, to every other player).</summary>
+    public const PacketCodes Activity = (PacketCodes)167;
+
     /// <summary>The service that carries the host's profile (progress and world map) to a guest.</summary>
     public const ANetworkService.ServiceTypes WorldSyncService = (ANetworkService.ServiceTypes)100;
 

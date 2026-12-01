@@ -129,6 +129,90 @@ internal static class ControlTools
             "{\"type\":\"object\",\"properties\":{\"action\":{\"type\":\"string\"}},\"required\":[\"action\"]}",
             TestGuestAction);
         Add(addTool, "pointers", "P-01, P-02: this game's pointer (where it is: the world map, a settlement or hidden, and its ground position) and the other players' as this game shows them (their place, position, how long ago, whether shown and where on the screen).", true, null, _ => Json(Session.Instance.Pointers.Report()));
+        Add(addTool, "test_activity", "TEST AID (P-03), in a settlement: this game's player does something the others see, through the game's own controls (the harness moves no mouse on an unfocused copy): {pick: id} a building picked as a click does (its panel opens; 0 closes it), {harvest: true, cancel: false} the harvest panel's first slot of that kind clicked (its circle follows this game's mouse; false leaves the tool), {plan: 'building'} the build menu's building clicked (its plan follows the mouse; '' gives it up), {remove: true} the remove tool's button (false leaves it), {hover: id} that building counted as under the pointer by the remove tool's indicator (the game sets its hover from the real mouse every frame; 0: the mouse's again). Answers with pointers (this game's activity and the others' as shown).", false,
+            "{\"type\":\"object\",\"properties\":{\"pick\":{\"type\":\"integer\"},\"harvest\":{\"type\":\"boolean\"},\"cancel\":{\"type\":\"boolean\"},\"plan\":{\"type\":\"string\"},\"remove\":{\"type\":\"boolean\"},\"hover\":{\"type\":\"integer\"}}}",
+            args =>
+            {
+                JObject json = Parse(args);
+                IGameServices game = Eremite.Controller.GameController.Instance?.GameServices ?? throw new InvalidOperationException("this game is in no settlement");
+                List<string> done = new List<string>();
+                Eremite.Buildings.Building Building(int id) =>
+                    game.BuildingsService.Buildings.TryGetValue(id, out Eremite.Buildings.Building b) ? b
+                    : game.BuildingsService.Constructions.TryGetValue(id, out b) ? b
+                    : throw new ArgumentException($"no building with id {id}");
+
+                if (json.Value<int?>("pick") is { } pick)
+                {
+                    game.GameInputService.Pick(pick == 0 ? null : Building(pick));
+                    done.Add(pick == 0 ? "unpicked" : $"picked {pick}");
+                }
+
+                if (json.Value<bool?>("harvest") is { } harvest)
+                {
+                    if (harvest)
+                    {
+                        Eremite.View.HUD.HarvestPanel panel = UnityEngine.Object.FindObjectOfType<Eremite.View.HUD.HarvestPanel>(true) ?? throw new InvalidOperationException("no harvest panel in this scene");
+                        bool cancel = json.Value<bool?>("cancel") ?? false;
+                        Eremite.View.HUD.HarvestSlot slot = panel.slots.FirstOrDefault(x => x != null && x.gameObject.activeInHierarchy && x.IsCancel == cancel)
+                                                            ?? panel.slots.FirstOrDefault(x => x != null && x.IsCancel == cancel)
+                                                            ?? throw new InvalidOperationException("no harvest slot of that kind");
+                        panel.OnClick(slot);
+                        if (!game.ModeService.HarvestMode.Value)
+                        {
+                            panel.OnClick(slot);
+                        }
+
+                        done.Add($"harvest slot clicked ({slot.Model.Name}, cancel {cancel})");
+                    }
+                    else
+                    {
+                        game.ModeService.HarvestSlotUnselected();
+                        done.Add("harvest tool left");
+                    }
+                }
+
+                if (json.Value<string>("plan") is { } plan)
+                {
+                    Eremite.View.HUD.Construction.BuildingsPanel panel = ActivityState.Panel() ?? throw new InvalidOperationException("no build menu in this scene");
+                    if (plan.Length == 0)
+                    {
+                        game.ModeService.Back();
+                        done.Add("plan given up");
+                    }
+                    else
+                    {
+                        Eremite.Buildings.BuildingModel model = Eremite.MB.Settings.Buildings.FirstOrDefault(b => string.Equals(b.Name, plan, StringComparison.OrdinalIgnoreCase)
+                                                                                                              || string.Equals(b.displayName?.Text, plan, StringComparison.OrdinalIgnoreCase))
+                                                                ?? throw new ArgumentException($"no building '{plan}'");
+                        panel.OnBuildingClicked(model);
+                        done.Add($"build menu: {model.Name}");
+                    }
+                }
+
+                if (json.Value<bool?>("remove") is { } remove)
+                {
+                    if (remove)
+                    {
+                        game.ModeService.BuildingDestructionButtonClicked();
+                        done.Add("remove tool");
+                    }
+                    else
+                    {
+                        game.ModeService.Back();
+                        done.Add("remove tool left");
+                    }
+                }
+
+                if (json.Value<int?>("hover") is { } hover)
+                {
+                    ActivityState.TestHover = hover == 0 ? 0 : Building(hover).Id;
+                    done.Add(hover == 0 ? "the mouse's hover again" : $"{hover} held under the pointer for the remove tool");
+                }
+
+                Dictionary<string, object> report = Session.Instance.Pointers.Report();
+                report["done"] = done;
+                return Json(report);
+            });
         Add(addTool, "test_pointer", "TEST AID (P-01, P-02): this game's pointer put at the ground position {x, y, z} (the world map's plane is z = 0, a settlement's y = 0) instead of the mouse's, sent even while the window is unfocused; {clear: true} the mouse again. Answers with pointers.", false,
             "{\"type\":\"object\",\"properties\":{\"x\":{\"type\":\"number\"},\"y\":{\"type\":\"number\"},\"z\":{\"type\":\"number\"},\"clear\":{\"type\":\"boolean\"}}}",
             args =>

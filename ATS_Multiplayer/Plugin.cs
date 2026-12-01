@@ -44,6 +44,8 @@ public class Plugin : BaseUnityPlugin
         FrequentPackets.Add(AtsPackets.HostClock);
         FrequentPackets.Add(AtsPackets.ActorMotion);
         FrequentPackets.Add(AtsPackets.StateCheck);
+        FrequentPackets.Add(AtsPackets.Pointer);
+        FrequentPackets.Add(AtsPackets.Activity);
         RealtimeManager manager = CreateRealtimeManager();
 
         gameObject.AddComponent<Session>().Init(manager);
@@ -114,6 +116,7 @@ public class Plugin : BaseUnityPlugin
             new(AtsPackets.ActionAnswer, Authority.OnlyHost, SequencedType.None),
             // Beside each other: pointers (P-01, P-02) and the host's embark screen (W-05), each the latest only
             new(AtsPackets.Pointer, Authority.Everyone, SequencedType.None),
+            new(AtsPackets.Activity, Authority.Everyone, SequencedType.None),
             new(AtsPackets.EmbarkView, Authority.OnlyHost, SequencedType.None),
             // The players menu (U-05): where each player is, and the host's removal of one (the shared code's message)
             new(AtsPackets.PlayerState, Authority.Everyone, SequencedType.None),

@@ -24,6 +24,9 @@ namespace ATS_Multiplayer.Services;
 /// y = 0, as the game's own input services work it out), unreliable, to every other player; the others draw a marker there
 /// on the game's world canvas (where its own indicators are), moving smoothly between two samples. Off the same scene (the
 /// world map against a settlement, two settlements, the Smoldering City), or not heard from for two seconds: hidden.
+/// P-03: in a settlement each game also sends what its player is doing (<see cref="ActivityState"/>: the object selected, the
+/// harvest circle, the plan being placed, the remove tool's target), on a change and once a second, and the others draw it in
+/// the player's colour (<see cref="ActivityView"/>) with the name over it.
 /// </summary>
 internal class PointerSyncService : ANetworkService
 {
@@ -53,6 +56,15 @@ internal class PointerSyncService : ANetworkService
         public Color Color;
         public GameObject Marker;
         public TMP_Text Label;
+
+        // P-03
+        public ActivityState Activity;
+        public string ActivityKey = "";
+        public float ActivityAt = -100f;
+        public ActivityView View;
+        public GameObject ActivityLabel;
+        public TMP_Text ActivityText;
+        public RectTransform ActivityPlate;
     }
 
     private readonly Dictionary<int, Remote> m_Remotes = new();
@@ -70,6 +82,12 @@ internal class PointerSyncService : ANetworkService
     private int m_Sent;
     private int m_Received;
 
+    // P-03: what this game last sent of its player's activity, and when
+    private ActivityState m_LastActivity = new ActivityState();
+    private float m_LastActivityAt = -10f;
+    private int m_ActivitySent;
+    private int m_ActivityReceived;
+
     private static readonly Color[] Colors =
     {
         new Color(0.95f, 0.75f, 0.25f), new Color(0.40f, 0.80f, 0.95f), new Color(0.95f, 0.45f, 0.45f),
@@ -83,6 +101,8 @@ internal class PointerSyncService : ANetworkService
     {
         OnPreSendPacket<PointerNetworkEvent>(_ => true);
         OnReceivedPacket<PointerNetworkEvent>(OnPointer);
+        OnPreSendPacket<ActivityNetworkEvent>(_ => true);
+        OnReceivedPacket<ActivityNetworkEvent>(OnActivity);
     }
 
     public override void OnRoomStatusChanged(IRoom Room, RoomChangeType roomChangeType)
@@ -108,10 +128,7 @@ internal class PointerSyncService : ANetworkService
     {
         foreach (Remote remote in m_Remotes.Values)
         {
-            if (remote.Marker != null)
-            {
-                Destroy(remote.Marker);
-            }
+            Forget(remote);
         }
 
         m_Remotes.Clear();
@@ -201,6 +218,7 @@ internal class PointerSyncService : ANetworkService
         }
 
         (Where where, Vector3 position, string key) = Local();
+        SendActivity(others, now);
         bool moved = where != m_LastWhere || (position - m_LastSent).sqrMagnitude > 0.0004f;
         if (!moved && now - m_LastSentAt < KeepAliveEvery)
         {
@@ -214,6 +232,65 @@ internal class PointerSyncService : ANetworkService
         SyncMeter.Sent(data.Length * others.Length);
         m_RealtimeLayer.SendUnreliablePacket(AtsPackets.Pointer, data, others);
         m_Sent++;
+    }
+
+    /// <summary>The settlement this game shows (its key), focused or not, or null: activity does not hide with the window's focus.</summary>
+    private static string SettlementHere() => GameState.Current == GameState.Phase.Game ? SettlementSyncService.SettlementKey() : null;
+
+    /// <summary>P-03: what this player is doing, to the others: on a change, and once a second while anything shows.</summary>
+    private void SendActivity(int[] others, float now)
+    {
+        string key = SettlementHere();
+        ActivityState activity = key != null ? ActivityState.Local() : new ActivityState();
+        bool changed = !activity.SameAs(m_LastActivity);
+        if (!changed && (!activity.Any || now - m_LastActivityAt < KeepAliveEvery))
+        {
+            return;
+        }
+
+        m_LastActivity = activity;
+        m_LastActivityAt = now;
+        byte[] data = new ActivityNetworkEvent(m_NetworkDispatcher.CreatePacket(), key, activity).Serialize();
+        SyncMeter.Sent(data.Length * others.Length);
+        m_RealtimeLayer.SendUnreliablePacket(AtsPackets.Activity, data, others);
+        m_ActivitySent++;
+    }
+
+    private void OnActivity(ActivityNetworkEvent activity)
+    {
+        IPlayer sender = activity.Packet.OriginalSender ?? activity.Packet.Sender;
+        if (sender == null || sender.IsLocal)
+        {
+            return;
+        }
+
+        m_ActivityReceived++;
+        if (!m_Remotes.TryGetValue(sender.ActorID, out Remote remote))
+        {
+            remote = new Remote { Color = ColorOf(sender.ActorID) };
+            m_Remotes[sender.ActorID] = remote;
+        }
+
+        remote.Name = sender.Name;
+        remote.Activity = activity.State;
+        remote.ActivityKey = activity.Key;
+        remote.ActivityAt = Time.realtimeSinceStartup;
+    }
+
+    private void Forget(Remote remote)
+    {
+        if (remote.Marker != null)
+        {
+            Destroy(remote.Marker);
+        }
+
+        if (remote.ActivityLabel != null)
+        {
+            Destroy(remote.ActivityLabel);
+        }
+
+        remote.View?.Destroy();
+        remote.View = null;
     }
 
     private void OnPointer(PointerNetworkEvent pointer)
@@ -250,11 +327,7 @@ internal class PointerSyncService : ANetworkService
         HashSet<int> inRoom = new HashSet<int>(m_RealtimeLayer.ActivePlayers.Select(p => p.ActorID));
         foreach (int gone in m_Remotes.Keys.Where(id => !inRoom.Contains(id)).ToList())
         {
-            if (m_Remotes[gone].Marker != null)
-            {
-                Destroy(m_Remotes[gone].Marker);
-            }
-
+            Forget(m_Remotes[gone]);
             m_Remotes.Remove(gone);
         }
 
@@ -264,6 +337,7 @@ internal class PointerSyncService : ANetworkService
         float now = Time.realtimeSinceStartup;
         foreach (Remote remote in m_Remotes.Values)
         {
+            DrawActivity(remote, now, camera, canvas);
             bool show = here != Where.Hidden && remote.Where == here && remote.Key == key && now - remote.HeardAt < StaleAfter && camera != null && canvas != null;
             if (!show)
             {
@@ -292,6 +366,101 @@ internal class PointerSyncService : ANetworkService
             remote.Label.text = remote.Name;
             remote.Marker.transform.position = camera.WorldToCanvasPos(canvas, remote.Shown);
         }
+    }
+
+    /// <summary>P-03: another player's activity in this settlement, with their name over it; hidden elsewhere or when stale.</summary>
+    private void DrawActivity(Remote remote, float now, Camera camera, Canvas canvas)
+    {
+        string here = SettlementHere();
+        bool show = here != null && remote.Activity != null && remote.Activity.Any && remote.ActivityKey == here && now - remote.ActivityAt < StaleAfter;
+        if (!show)
+        {
+            remote.View?.Hide();
+            if (remote.ActivityLabel != null)
+            {
+                remote.ActivityLabel.SetActive(false);
+            }
+
+            return;
+        }
+
+        remote.View ??= new ActivityView(remote.Color);
+        remote.View.Show(remote.Activity);
+        Vector3? at = remote.View.LabelAt;
+        Vector3 screen = at.HasValue && camera != null ? camera.WorldToScreenPoint(at.Value) : default;
+        if (!at.HasValue || canvas == null || m_Holder == null || screen.z <= 0f || screen.x < 0f || screen.y < 0f || screen.x > Screen.width || screen.y > Screen.height)
+        {
+            if (remote.ActivityLabel != null)
+            {
+                remote.ActivityLabel.SetActive(false);
+            }
+
+            return;
+        }
+
+        if (remote.ActivityLabel == null)
+        {
+            remote.ActivityLabel = Plate(m_Holder, "Activity " + remote.Name, remote.Color, out remote.ActivityText, out remote.ActivityPlate);
+        }
+
+        string words = remote.View.LabelWhat.Length > 0 ? $"{remote.Name}: {remote.View.LabelWhat}" : remote.Name;
+        if (remote.ActivityText.text != words)
+        {
+            remote.ActivityText.text = words;
+            remote.ActivityPlate.sizeDelta = new Vector2(remote.ActivityText.GetPreferredValues(words, 600f, 40f).x + 26f, 34f);
+        }
+
+        remote.ActivityLabel.SetActive(true);
+        remote.ActivityLabel.transform.position = camera.WorldToCanvasPos(canvas, at.Value);
+    }
+
+    /// <summary>A name on the game's tooltip frame, with a dot in the player's colour before it (the pointers' look).</summary>
+    private GameObject Plate(Transform parent, string objectName, Color color, out TMP_Text label, out RectTransform plateRect)
+    {
+        m_Dot ??= MakeDot();
+        m_Plate ??= Resources.FindObjectsOfTypeAll<Sprite>().FirstOrDefault(s => s.name == "Popup_Tooltips BG");
+        m_NameFont ??= Resources.FindObjectsOfTypeAll<TMP_FontAsset>().FirstOrDefault(f => f.name.Contains("Iowan")) ?? TMP_Settings.defaultFontAsset;
+
+        GameObject root = new GameObject(objectName, typeof(RectTransform));
+        root.layer = parent.gameObject.layer;
+        root.transform.SetParent(parent, false);
+        ((RectTransform)root.transform).sizeDelta = new Vector2(14f, 14f);
+        Image dot = root.AddComponent<Image>();
+        dot.sprite = m_Dot;
+        dot.color = color;
+        dot.raycastTarget = false;
+
+        GameObject plate = new GameObject("Name", typeof(RectTransform));
+        plate.layer = root.layer;
+        plate.transform.SetParent(root.transform, false);
+        plateRect = (RectTransform)plate.transform;
+        plateRect.anchorMin = plateRect.anchorMax = new Vector2(0.5f, 0.5f);
+        plateRect.pivot = new Vector2(0f, 0.5f);
+        plateRect.anchoredPosition = new Vector2(11f, 0f);
+        Image frame = plate.AddComponent<Image>();
+        frame.sprite = m_Plate;
+        frame.type = Image.Type.Sliced;
+        frame.color = m_Plate != null ? Color.white : new Color(0.08f, 0.1f, 0.09f, 0.85f);
+        frame.raycastTarget = false;
+
+        GameObject text = new GameObject("Text", typeof(RectTransform));
+        text.layer = root.layer;
+        text.transform.SetParent(plate.transform, false);
+        RectTransform textRect = (RectTransform)text.transform;
+        textRect.anchorMin = Vector2.zero;
+        textRect.anchorMax = Vector2.one;
+        textRect.offsetMin = new Vector2(12f, 2f);
+        textRect.offsetMax = new Vector2(-12f, -2f);
+        TextMeshProUGUI words = text.AddComponent<TextMeshProUGUI>();
+        words.font = m_NameFont;
+        words.fontSize = 20f;
+        words.color = new Color(0.95f, 0.91f, 0.82f, 1f);
+        words.alignment = TextAlignmentOptions.Midline;
+        words.enableWordWrapping = false;
+        words.raycastTarget = false;
+        words.text = "";
+        label = words;
+        return root;
     }
 
     /// <summary>The game's world canvas (its indicators' own), or this mod's when the scene has none.</summary>
@@ -330,6 +499,7 @@ internal class PointerSyncService : ANetworkService
                 foreach (Remote remote in m_Remotes.Values)
                 {
                     remote.Marker = null; // went with the last scene's canvas
+                    remote.ActivityLabel = null;
                 }
             }
 
@@ -425,6 +595,9 @@ internal class PointerSyncService : ANetworkService
             ["position"] = new[] { Math.Round(position.x, 2), Math.Round(position.y, 2), Math.Round(position.z, 2) },
             ["sent"] = m_Sent,
             ["received"] = m_Received,
+            ["activity"] = ActivityState.Local().Report(),
+            ["activitySent"] = m_ActivitySent,
+            ["activityReceived"] = m_ActivityReceived,
             ["others"] = m_Remotes.Select(r => new Dictionary<string, object>
             {
                 ["name"] = r.Value.Name,
@@ -433,6 +606,13 @@ internal class PointerSyncService : ANetworkService
                 ["secondsAgo"] = Math.Round(Time.realtimeSinceStartup - r.Value.HeardAt, 1),
                 ["shown"] = r.Value.Marker != null && r.Value.Marker.activeInHierarchy,
                 ["screen"] = r.Value.Marker != null && r.Value.Marker.activeInHierarchy ? ScreenOf(r.Value.Shown) : null,
+                ["activity"] = r.Value.Activity?.Report(),
+                ["activitySecondsAgo"] = r.Value.Activity != null ? Math.Round(Time.realtimeSinceStartup - r.Value.ActivityAt, 1) : null,
+                ["activityShown"] = r.Value.View != null && r.Value.View.Shown,
+                ["activityLabel"] = r.Value.ActivityLabel != null && r.Value.ActivityLabel.activeInHierarchy ? r.Value.ActivityText.text : null,
+                ["activityLabelScreen"] = r.Value.ActivityLabel != null && r.Value.ActivityLabel.activeInHierarchy && r.Value.View?.LabelAt is { } labelAt ? ScreenOf(labelAt) : null,
+                ["harvestShownAt"] = r.Value.View?.HarvestShownAt is { } h ? new[] { Math.Round(h.x, 2), Math.Round(h.z, 2) } : null,
+                ["harvestRing"] = r.Value.View != null && r.Value.View.RingShown,
             }).ToList(),
         };
     }
@@ -486,6 +666,42 @@ internal readonly struct PointerNetworkEvent : INetworkEvent
             writer.Write(Position.x);
             writer.Write(Position.y);
             writer.Write(Position.z);
+        }
+
+        return stream.ToArray();
+    }
+}
+
+/// <summary>P-03: what a player is doing in a settlement (unreliable, to every other player): <see cref="ActivityState"/>.</summary>
+internal readonly struct ActivityNetworkEvent : INetworkEvent
+{
+    public PacketCodes PacketCode => AtsPackets.Activity;
+
+    public readonly Packet Packet;
+    public readonly string Key;
+    public readonly ActivityState State;
+
+    public ActivityNetworkEvent(Packet packet, BinaryReader reader)
+    {
+        Packet = packet;
+        Key = reader.ReadString();
+        State = ActivityState.Read(reader);
+    }
+
+    public ActivityNetworkEvent(Packet packet, string key, ActivityState state)
+    {
+        Packet = packet;
+        Key = key ?? "";
+        State = state;
+    }
+
+    public byte[] Serialize()
+    {
+        using MemoryStream stream = new MemoryStream();
+        using (BinaryWriter writer = new BinaryWriter(stream, Encoding.UTF8, true))
+        {
+            writer.Write(Key ?? "");
+            State.Write(writer);
         }
 
         return stream.ToArray();

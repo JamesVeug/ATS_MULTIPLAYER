@@ -16,6 +16,8 @@ The first row of the Multiplayer screen, **How you connect**, chooses between **
 
 A guest can look at everything (fields, the embark screen, the Smoldering City) but only the host embarks or ends the cycle. When the host goes into a settlement, the guests' games load it too, and the host's game waits for them before its time starts (the host can start without waiting from the box at the top right). A guest's own game is not touched: nothing is saved while in a session, and leaving (or the host closing the session) brings the guest back to their own profile as they left it.
 
+**Seeing each other**: every player's pointer shows on the others' screens with their name, on the world map and in the settlement. In the settlement you also see what the others are doing, in their colour: a frame round the building they have selected, the building they are about to place (its footprint, edged in red where it cannot go), a red frame round what their remove tool points at, and their circle while they mark or unmark trees.
+
 **The Players menu** (F8, or **Players** in the game menu on the world map and in a settlement): every player in the session, where they are (world map, settlement, loading), how long they have been in and their delay to the host. The host has **Kick** beside each other player (pressed twice): that player goes back to their own profile, told why, and may join again. The menu also shows or hides the box at the top right.
 
 **A password**: type one in the Multiplayer screen's Password field before hosting, and the others must type the same to join (a wrong or missing one is refused, with the reason). The password itself is never sent over the network.

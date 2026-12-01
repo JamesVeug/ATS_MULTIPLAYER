@@ -2,6 +2,25 @@
 
 What has been seen working in the running game, newest first. Two copies on one machine through the ATS_MCP harness unless a run says otherwise (`CLAUDE.md`, Testing a change).
 
+## 2026-12-01: what the other players are doing (P-03); the host's cycle end (fixed)
+
+Game 1.11.5R, mod 0.1.0, Direct transport. Host instance 2 on `MCP Test Tutorial` (a new Royal Woodlands settlement on Settler, after its cycle was ended: below), guest instance 3 on `MCP Test 2`. The players' activity made with the new test aid `test_activity` through the game's own controls: a building picked as a click picks it, the harvest panel's slot clicked, the build menu's building clicked, the remove tool's button; the harvest circle and the plan follow each copy's real mouse, and the remove tool's hover is held by the test aid (the game takes it from the mouse every frame). Three builds: the first drew the frames white (the line's vertex colours are not drawn by the `Sprites/Default` material: now a material per colour), the second had no ring round the harvest circle.
+
+Seen:
+
+- **Selected.** The guest picked the Ancient Hearth: on the host a frame round its 4 x 4 fields in the guest's colour (pink) with "Guest" on the pointers' plate at its corner (screenshot); gone when the guest picked nothing. The host picked the Main Warehouse: the same on the guest in the host's colour (blue), "Host".
+- **The harvest circle.** The guest took the harvest tool: on the host a copy of the game's own disc where the guest's circle was (70.4, 53.1), at its size (radius 1.8, the game's), under the guest's pointer and name. The host took it to mark, then to unmark: on the guest the disc with a ring in the host's blue, then red (screenshots). The game's disc alone was faint over trees, hence the ring. Gone when the tool was left.
+- **The plan.** The guest clicked the Woodcutters' Camp in the build menu: on the host its 2 x 2 footprint where the guest's plan was, paler and red-edged (it could not be placed there: fog), with "Guest: Woodcutters' Camp" (screenshot); gone when the guest gave it up.
+- **The remove tool.** The guest took the remove tool over the Main Warehouse: on the host a red frame round its 4 x 3 fields with "Guest: remove" (screenshot); gone when the guest left the tool.
+- **Nothing in the state.** With all of this done, all 30 parts equal and the guest's checks repaired nothing; the activity cost little (the host sent 2.3 KB/s in all).
+- **The host's cycle end, fixed** (found in the run below): the host's cycle made endable with the console's `worldMap.finish` (year 32, both games the same world `a4cc1bbc458a670b`), then ended by its calendar's button: "The host's world changed (the cycle ended)", sent 2 s after quiet (838 KB, 56 KB deflated); the guest on the new cycle (year 0) through the menu 12 s after the press, world fingerprints equal (`db4222b4492029fe`).
+
+Not seen:
+
+- A plan that can be placed drawn in the full colour (each copy's mouse sat over the fog or the forest; the colour is the same material as the selection's frame).
+- A real mouse's hover under the remove tool, and the indicators with a third player.
+- Roads and farm fields being laid, and a building being moved (not shown by P-03).
+
 ## 2026-12-01: a guest's recipe priority and ingredients through the game's clicks; the host's cycle end
 
 Game 1.11.5R, mod 0.1.0, Direct transport. Host instance 2 on `MCP Test Tutorial`, guest instance 3 on `MCP Test 2`, ATS_MCP at 467e323 (its `recipe_set` now presses the building panel's plus and minus and the ingredients menu instead of writing the recipe's state: Q-01's harness gap).
