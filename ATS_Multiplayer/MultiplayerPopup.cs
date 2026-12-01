@@ -1,4 +1,6 @@
 using System;
+using System.Collections.Generic;
+using System.Linq;
 using Cysharp.Threading.Tasks;
 using Eremite.Sound;
 using Eremite.View;
@@ -38,6 +40,11 @@ internal class MultiplayerPopup : Popup
     private TMP_InputField m_RoomName;
     private TMP_InputField m_Password;
     private TMP_Text m_PasswordCaption;
+    private Image m_Avatar;
+    private Button m_AvatarButton;
+    private GameObject m_Picker;
+    private readonly List<(string key, Outline mark, Button button)> m_PickerChoices = new();
+    private Sprite m_RowBackground;
     private TMP_Text m_SessionsCaption;
     private TMP_Text m_SessionsLine;
     private Button m_Find;
@@ -130,12 +137,25 @@ internal class MultiplayerPopup : Popup
         Destroy(row.Find("Name").gameObject);
         m_Connection = RowButton(row, Words.UseAddressButton, OnConnection, out m_ConnectionLabel);
 
-        // Your name
+        // Your name, and your avatar (P-07): the picture beside the field, its button opening the picker
         row = Row(slot, rowsRect, 1);
         m_NameCaption = Caption(row);
+        m_NameCaption.rectTransform.sizeDelta = new Vector2(800f, 26f);
         m_Name = Field(row, 24);
         m_Name.onEndEdit.AddListener(text => Configs.PlayerName = text);
-        Destroy(row.Find("Pick").gameObject);
+        m_Name.GetComponent<RectTransform>().sizeDelta = new Vector2(480f, 32f);
+        m_RowBackground = row.GetComponent<Image>()?.sprite;
+        m_Avatar = new GameObject("Avatar", typeof(RectTransform)).AddComponent<Image>();
+        m_Avatar.gameObject.layer = row.gameObject.layer;
+        m_Avatar.transform.SetParent(row, false);
+        RectTransform avatarRect = m_Avatar.rectTransform;
+        avatarRect.anchorMin = avatarRect.anchorMax = new Vector2(0f, 1f);
+        avatarRect.pivot = new Vector2(0f, 0.5f);
+        avatarRect.anchoredPosition = new Vector2(520f, -44f);
+        avatarRect.sizeDelta = new Vector2(56f, 56f);
+        m_Avatar.preserveAspect = true;
+        m_Avatar.raycastTarget = false;
+        m_AvatarButton = RowButton(row, Words.AvatarButton, TogglePicker, out _);
 
         // Host: on Steam the room's name (N-02); on the address, the port others join on (a line); each shown by the connection
         row = Row(slot, rowsRect, 2);
@@ -298,6 +318,7 @@ internal class MultiplayerPopup : Popup
 
     public void Show()
     {
+        ClosePicker();
         m_Name.text = Configs.PlayerName;
         m_FieldsForSteam = Session.Instance != null && Session.Instance.UsingSteam;
         m_Address.text = JoinField(m_FieldsForSteam);
@@ -377,7 +398,11 @@ internal class MultiplayerPopup : Popup
         }
 
         m_Connection.interactable = !session.InRoom && !session.Busy && (steam || TransportSwitch.SteamRunning);
-        m_NameCaption.text = Words.Get(Words.NameCaption);
+        Avatars.Choice avatar = Avatars.Find(Avatars.Local(LocalActor()));
+        m_NameCaption.text = Words.Get(Words.AvatarCaption, avatar?.Name ?? "-");
+        m_Avatar.sprite = avatar?.Sprite;
+        m_Avatar.enabled = avatar != null;
+        m_AvatarButton.interactable = Avatars.All.Count > 0;
         m_HostCaption.text = Words.Get(steam ? Words.HostCaptionSteam : Words.HostCaption);
         m_JoinCaption.text = Words.Get(steam ? Words.JoinCaptionSteam : Words.JoinCaption);
         m_PasswordCaption.text = Words.Get(Words.PasswordCaption);
@@ -423,6 +448,146 @@ internal class MultiplayerPopup : Popup
             m_Status.text = "";
         }
     }
+
+    // ---- P-07: the avatar picker ----
+
+    private static int LocalActor() => Session.Instance?.Layer?.GetLocalPlayer()?.ActorID ?? 1;
+
+    public bool PickerOpen => m_Picker != null && m_Picker.activeSelf;
+
+    private void TogglePicker()
+    {
+        if (PickerOpen)
+        {
+            ClosePicker();
+            return;
+        }
+
+        if (m_Picker == null)
+        {
+            BuildPicker();
+        }
+
+        string current = Avatars.Local(LocalActor());
+        foreach ((string key, Outline mark, Button _) in m_PickerChoices)
+        {
+            mark.enabled = key == current;
+        }
+
+        m_Picker.SetActive(true);
+        m_Picker.transform.SetAsLastSibling();
+    }
+
+    private void ClosePicker()
+    {
+        if (m_Picker != null)
+        {
+            m_Picker.SetActive(false);
+        }
+    }
+
+    /// <summary>A panel over the screen's rows, on a profile slot's background: the header and a grid of every portrait.</summary>
+    private void BuildPicker()
+    {
+        m_Picker = new GameObject("AvatarPicker", typeof(RectTransform));
+        m_Picker.layer = content.gameObject.layer;
+        RectTransform rect = (RectTransform)m_Picker.transform;
+        rect.SetParent(content, false);
+        rect.anchorMin = Vector2.zero;
+        rect.anchorMax = Vector2.one;
+        rect.offsetMin = new Vector2(90f, 90f);
+        rect.offsetMax = new Vector2(-90f, -195f);
+        // An opaque panel: a profile slot's background is see-through, and the rows under it showed
+        Image background = m_Picker.AddComponent<Image>();
+        background.color = new Color(0.09f, 0.11f, 0.09f, 0.98f);
+        Outline rim = m_Picker.AddComponent<Outline>();
+        rim.effectColor = new Color(0.62f, 0.52f, 0.33f, 0.9f);
+        rim.effectDistance = new Vector2(2f, -2f);
+
+        TMP_Text header = Instantiate(m_NameCaption, rect, false);
+        header.name = "Header";
+        RectTransform headerRect = header.rectTransform;
+        headerRect.anchorMin = headerRect.anchorMax = new Vector2(0f, 1f);
+        headerRect.pivot = new Vector2(0f, 1f);
+        headerRect.anchoredPosition = new Vector2(24f, -14f);
+        headerRect.sizeDelta = new Vector2(760f, 30f);
+        header.text = Words.Get(Words.AvatarHeader);
+
+        GameObject grid = new GameObject("Grid", typeof(RectTransform));
+        grid.layer = m_Picker.layer;
+        RectTransform gridRect = (RectTransform)grid.transform;
+        gridRect.SetParent(rect, false);
+        gridRect.anchorMin = Vector2.zero;
+        gridRect.anchorMax = Vector2.one;
+        gridRect.offsetMin = new Vector2(24f, 20f);
+        gridRect.offsetMax = new Vector2(-24f, -54f);
+        GridLayoutGroup layout = grid.AddComponent<GridLayoutGroup>();
+        layout.cellSize = new Vector2(78f, 78f);
+        layout.spacing = new Vector2(12f, 12f);
+        layout.constraint = GridLayoutGroup.Constraint.FixedColumnCount;
+        layout.constraintCount = 8;
+        layout.childAlignment = TextAnchor.UpperCenter;
+
+        foreach (Avatars.Choice choice in Avatars.All)
+        {
+            GameObject cell = new GameObject("Avatar " + choice.Key, typeof(RectTransform));
+            cell.layer = grid.layer;
+            cell.transform.SetParent(gridRect, false);
+            Image image = cell.AddComponent<Image>();
+            image.sprite = choice.Sprite;
+            image.preserveAspect = true;
+            Outline mark = cell.AddComponent<Outline>();
+            mark.effectColor = new Color(0.98f, 0.82f, 0.36f, 1f);
+            mark.effectDistance = new Vector2(4f, -4f);
+            mark.enabled = false;
+            Button button = cell.AddComponent<Button>();
+            button.targetGraphic = image;
+            string key = choice.Key;
+            button.onClick.AddListener(() => PickAvatar(key));
+            m_PickerChoices.Add((key, mark, button));
+        }
+
+        m_Picker.SetActive(false);
+    }
+
+    private void PickAvatar(string key)
+    {
+        Configs.Avatar = key;
+        ClosePicker();
+        Refresh();
+    }
+
+    /// <summary>Test aid: the picker opened and a portrait pressed as a click does; null, or why not.</summary>
+    public string PressAvatar(string key)
+    {
+        if (!Open)
+        {
+            return "the Multiplayer screen is not open";
+        }
+
+        if (!PickerOpen)
+        {
+            TogglePicker();
+        }
+
+        (string key, Outline mark, Button button) choice = m_PickerChoices.FirstOrDefault(c => c.key == key);
+        if (choice.button == null)
+        {
+            return $"no avatar {key}";
+        }
+
+        choice.button.onClick.Invoke();
+        return null;
+    }
+
+    public Dictionary<string, object> AvatarReport() => new()
+    {
+        ["avatar"] = Avatars.Local(LocalActor()),
+        ["shown"] = m_Avatar != null && m_Avatar.enabled ? m_Avatar.sprite?.name : null,
+        ["caption"] = m_NameCaption?.text,
+        ["pickerOpen"] = PickerOpen,
+        ["choices"] = m_PickerChoices.Count,
+    };
 
     /// <summary>N-04: the other connection, at once (the setting changes with it).</summary>
     private void OnConnection()

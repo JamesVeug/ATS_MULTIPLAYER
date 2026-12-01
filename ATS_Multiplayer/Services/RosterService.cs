@@ -35,6 +35,9 @@ internal class RosterService : ANetworkService
         public GameState.Phase Phase = GameState.Phase.Other;
         public float JoinedAt = -1f;
         public float HeardAt;
+
+        /// <summary>P-07: the avatar the player told (a key of <see cref="Avatars"/>).</summary>
+        public string Avatar;
     }
 
     private sealed class Removal
@@ -50,6 +53,7 @@ internal class RosterService : ANetworkService
     private readonly Dictionary<int, float> m_RemovedAt = new();
     private float m_InSince = -1f;
     private GameState.Phase m_LastSent = GameState.Phase.Other;
+    private string m_AvatarSent;
     private float m_NextKeepAlive;
     private int m_PlayerCount;
     private bool m_SendNow;
@@ -130,7 +134,8 @@ internal class RosterService : ANetworkService
         float now = Time.realtimeSinceStartup;
         int count = m_RealtimeLayer.ActivePlayers.Count;
         GameState.Phase phase = LocalPhase();
-        bool send = m_SendNow || phase != m_LastSent || count > m_PlayerCount || now >= m_NextKeepAlive;
+        string avatar = Avatars.Local(m_RealtimeLayer.LocalPlayerActorID) ?? "";
+        bool send = m_SendNow || phase != m_LastSent || count > m_PlayerCount || now >= m_NextKeepAlive || avatar != m_AvatarSent;
         m_PlayerCount = count;
         if (send && IsSynced)
         {
@@ -144,6 +149,7 @@ internal class RosterService : ANetworkService
     {
         m_SendNow = false;
         m_LastSent = phase;
+        m_AvatarSent = Avatars.Local(m_RealtimeLayer.LocalPlayerActorID) ?? "";
         m_NextKeepAlive = now + KeepAliveEvery;
         int[] others = m_RealtimeLayer.ActivePlayers.Where(p => !p.IsLocal).Select(p => p.ActorID).ToArray();
         if (others.Length == 0)
@@ -152,7 +158,7 @@ internal class RosterService : ANetworkService
         }
 
         float secondsIn = m_InSince < 0f ? 0f : now - m_InSince;
-        byte[] data = new PlayerStateNetworkEvent(m_NetworkDispatcher.CreatePacket(), (byte)phase, secondsIn).Serialize();
+        byte[] data = new PlayerStateNetworkEvent(m_NetworkDispatcher.CreatePacket(), (byte)phase, secondsIn, m_AvatarSent).Serialize();
         m_RealtimeLayer.SendCustomPacket(AtsPackets.PlayerState, data, others);
         StatesSent++;
     }
@@ -176,6 +182,7 @@ internal class RosterService : ANetworkService
         entry.Phase = Enum.IsDefined(typeof(GameState.Phase), (int)state.Phase) ? (GameState.Phase)state.Phase : GameState.Phase.Other;
         entry.JoinedAt = now - Mathf.Max(0f, state.SecondsIn);
         entry.HeardAt = now;
+        entry.Avatar = state.Avatar;
     }
 
     // ---- the host's removal of a player ----
@@ -276,18 +283,23 @@ internal readonly struct PlayerStateNetworkEvent : INetworkEvent
     public readonly byte Phase;
     public readonly float SecondsIn;
 
+    /// <summary>P-07: the player's avatar (a key of <see cref="Avatars"/>).</summary>
+    public readonly string Avatar;
+
     public PlayerStateNetworkEvent(Packet packet, BinaryReader reader)
     {
         Packet = packet;
         Phase = reader.ReadByte();
         SecondsIn = reader.ReadSingle();
+        Avatar = reader.ReadString();
     }
 
-    public PlayerStateNetworkEvent(Packet packet, byte phase, float secondsIn)
+    public PlayerStateNetworkEvent(Packet packet, byte phase, float secondsIn, string avatar)
     {
         Packet = packet;
         Phase = phase;
         SecondsIn = secondsIn;
+        Avatar = avatar ?? "";
     }
 
     public byte[] Serialize()
@@ -297,6 +309,7 @@ internal readonly struct PlayerStateNetworkEvent : INetworkEvent
         {
             writer.Write(Phase);
             writer.Write(SecondsIn);
+            writer.Write(Avatar);
         }
 
         return stream.ToArray();

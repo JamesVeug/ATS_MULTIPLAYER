@@ -15,6 +15,19 @@ The harness moved to `UNITY_BUILD_MCP`'s `ats` branch (worktree `C:\GitProjects\
 | `mp_harness guest key_press '{"key": "F8"}'` twice | `players_menu`: closed, then open ("Players: 2 in the session", Host and Guest), then closed again: the Players Key read through the Input System |
 | Found and fixed in the core | A press in a window without focus: the Input System's default disables the keyboard there; the press now ignores focus and puts the game's setting back after |
 
+## 2026-12-02: an avatar for each player (P-07)
+
+Game 1.11.5R, mod 0.1.0, Direct transport, port 7790. Host instance 2 on `MCP Test Tutorial`, guest instance 3 on `MCP Test 2`. Avatars picked through the Multiplayer screen's picker with the test aid `avatar {pick}` (it presses the picker's portrait as a click does). Two builds: the first's picker was see-through (a profile slot's background) and its vote tags drew a white square (the picture's sprite was not set).
+
+Seen:
+
+- **The picker**: the Multiplayer screen's name row with "Your name, and your picture: Beaver" (the default) and the picture; **Picture** opened a grid of 19 portraits (7 species, 12 traders), the current one ringed in gold, on an opaque panel since the second build (screenshot). The host picked Old Farluf (a trader), the guest the Frog: each screen's picture and caption followed; the settings files held `Avatar = trader:Trader 2 - Brass Order` and `race:Frog`, and both were the same after both games restarted.
+- **The open sessions' list**: the host's portrait at the left of its row on the guest (screenshot).
+- **In the session**: both games held both players' avatars (`avatar`: Host Old Farluf, Guest Frog); the players box and the Players menu on the guest showed each portrait with the player's colour dot on its corner (screenshot); the host's pointer on the guest's settlement had Old Farluf's portrait on its name plate (screenshot); each chat line showed its sender's portrait (screenshot); the guest's cornerstone vote showed on the host's window as the Frog with "Guest" in the guest's pink (full-resolution crop).
+- Every part equal after the vote closed.
+
+Not seen: a third player, an unknown avatar's fallback to the default (equal builds know the same avatars), the Players Key pressed for real.
+
 ## 2026-12-02: the votes on the pick's own window (P-06)
 
 Game 1.11.5R, mod 0.1.0, Direct transport, port 7790. Host instance 2 on `MCP Test Tutorial` (its Royal Woodlands settlement), guest instance 3 on `MCP Test 2`, Picks on majority vote. Picks opened by console on the host (`effect.cornerstones`, `newcomers.arrive`, `reputation.add 1`); the guest voted with the harness's pick tools (`{force: true}`), the windows opened by their HUD buttons' handlers (`test_call`). Five builds: the tag under the cornerstone card hid behind the Decline button's amber icon; on the button's top edge it covered "Pick" and, as the button's child, took its material and lost its colours; then above the button as a sibling, larger, without the dot the font lacks, and under Accept in the newcomers' window.

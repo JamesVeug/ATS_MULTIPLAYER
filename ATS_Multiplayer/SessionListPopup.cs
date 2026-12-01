@@ -26,6 +26,8 @@ internal class SessionListPopup : Popup
     private TMP_Text m_LookingLine;
     private readonly List<(Transform row, TMP_Text caption, TMP_Text line, Button join)> m_Rows = new();
     private readonly List<string> m_RowRooms = new();
+    // P-07: each row's host avatar
+    private readonly List<Image> m_RowAvatars = new();
     private float m_NextRefresh;
     private string m_Joined = "";
 
@@ -93,8 +95,22 @@ internal class SessionListPopup : Popup
         {
             Transform session = MultiplayerPopup.Row(slot, rowsRect, i + 1);
             TMP_Text caption = MultiplayerPopup.Caption(session);
-            caption.rectTransform.sizeDelta = new Vector2(560f, 26f);
+            caption.rectTransform.sizeDelta = new Vector2(500f, 26f);
+            caption.rectTransform.anchoredPosition = new Vector2(88f, caption.rectTransform.anchoredPosition.y);
             TMP_Text line = MultiplayerPopup.Line(session);
+            line.rectTransform.anchoredPosition = new Vector2(88f, line.rectTransform.anchoredPosition.y);
+            line.rectTransform.sizeDelta = new Vector2(500f, line.rectTransform.sizeDelta.y);
+            Image avatar = new GameObject("Avatar", typeof(RectTransform)).AddComponent<Image>();
+            avatar.gameObject.layer = session.gameObject.layer;
+            avatar.transform.SetParent(session, false);
+            RectTransform avatarRect = avatar.rectTransform;
+            avatarRect.anchorMin = avatarRect.anchorMax = new Vector2(0f, 1f);
+            avatarRect.pivot = new Vector2(0f, 0.5f);
+            avatarRect.anchoredPosition = new Vector2(20f, -40f);
+            avatarRect.sizeDelta = new Vector2(56f, 56f);
+            avatar.preserveAspect = true;
+            avatar.raycastTarget = false;
+            m_RowAvatars.Add(avatar);
             Destroy(session.Find("Name").gameObject);
             int index = i;
             Button join = MultiplayerPopup.RowButton(session, Words.JoinButton, () => OnJoin(index), out _);
@@ -165,6 +181,9 @@ internal class SessionListPopup : Popup
 
             SessionList.Entry entry = rooms[i];
             m_Rows[i].caption.text = entry.Room;
+            Sprite hostAvatar = Avatars.SpriteOf(entry.Avatar);
+            m_RowAvatars[i].sprite = hostAvatar;
+            m_RowAvatars[i].enabled = hostAvatar != null;
             string more = (entry.Password ? Words.Get(Words.ListPassword) : "")
                 + (entry.Own ? Words.Get(Words.ListOwn) : "")
                 + (entry.OtherVersion ? Words.Get(Words.ListOtherVersion, entry.Version) : "")
@@ -210,7 +229,8 @@ internal class SessionListPopup : Popup
         ["open"] = Open,
         ["looking"] = m_LookingCaption != null ? m_LookingCaption.text : null,
         ["line"] = m_LookingLine != null ? m_LookingLine.text : null,
-        ["rows"] = m_Rows.Where(r => r.row.gameObject.activeSelf).Select(r => $"{r.caption.text} | {r.line.text}" + (r.join.interactable ? "" : " | Join greyed")).ToList(),
+        ["rows"] = m_Rows.Select((r, i) => (r, i)).Where(x => x.r.row.gameObject.activeSelf)
+            .Select(x => $"{x.r.caption.text} | {x.r.line.text}" + (x.r.join.interactable ? "" : " | Join greyed") + (m_RowAvatars[x.i].enabled ? $" | avatar {m_RowAvatars[x.i].sprite?.name}" : "")).ToList(),
         ["lastJoin"] = m_Joined,
     };
 }

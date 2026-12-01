@@ -157,6 +157,11 @@ internal static class VoteMarks
     private static void HideUnused()
     {
         s_Tags.RemoveAll(t => t == null);
+        foreach (GameObject gone in s_Signatures.Keys.Where(t => t == null).ToList())
+        {
+            s_Signatures.Remove(gone);
+        }
+
         foreach (GameObject tag in s_Tags)
         {
             if (!s_Used.Contains(tag) && tag.activeSelf)
@@ -196,15 +201,64 @@ internal static class VoteMarks
         rect.anchoredPosition = place.Below
             ? new Vector2(x, button.anchoredPosition.y - button.pivot.y * button.rect.height - 3f)
             : new Vector2(x, button.anchoredPosition.y + (1f - button.pivot.y) * button.rect.height + 3f);
-        TMP_Text text = tag.GetComponentInChildren<TMP_Text>(true);
-        string words = string.Join("   ", voters.Select(v => $"<color=#{ColorUtility.ToHtmlStringRGB(PointerSyncService.ColorOf(v.actor))}><noparse>{(v.player ?? "?").Replace("</noparse>", "")}</noparse></color>"));
-        if (text.text != words)
+        // P-07: each voter's avatar and name in their colour, side by side; made again when the voters change
+        List<(string name, Color color, Sprite avatar)> shown = voters.Select(v => (v.player ?? "?", PointerSyncService.ColorOf(v.actor), Avatars.SpriteOf(Avatars.KeyOfActor(v.actor)))).ToList();
+        string signature = string.Join("|", shown.Select(v => $"{v.name}/{v.color}/{(v.avatar != null ? v.avatar.name : "")}"));
+        if (s_Signatures.TryGetValue(tag, out string was) && was == signature)
         {
-            text.text = words;
-            Vector2 size = text.GetPreferredValues(words, 600f, 0f);
-            ((RectTransform)tag.transform).sizeDelta = new Vector2(Mathf.Min(600f, size.x) + 24f, 32f);
+            return;
         }
+
+        s_Signatures[tag] = signature;
+        for (int i = tag.transform.childCount - 1; i >= 0; i--)
+        {
+            UnityEngine.Object.Destroy(tag.transform.GetChild(i).gameObject);
+        }
+
+        float cursor = 10f;
+        foreach ((string voter, Color color, Sprite avatar) in shown)
+        {
+            if (avatar != null)
+            {
+                Image picture = new GameObject("Avatar", typeof(RectTransform)).AddComponent<Image>();
+                picture.gameObject.layer = tag.layer;
+                picture.transform.SetParent(tag.transform, false);
+                RectTransform pictureRect = picture.rectTransform;
+                pictureRect.anchorMin = pictureRect.anchorMax = new Vector2(0f, 0.5f);
+                pictureRect.pivot = new Vector2(0f, 0.5f);
+                pictureRect.anchoredPosition = new Vector2(cursor, 0f);
+                pictureRect.sizeDelta = new Vector2(26f, 26f);
+                picture.sprite = avatar;
+                picture.preserveAspect = true;
+                picture.raycastTarget = false;
+                cursor += 30f;
+            }
+
+            TextMeshProUGUI text = new GameObject("Name", typeof(RectTransform)).AddComponent<TextMeshProUGUI>();
+            text.gameObject.layer = tag.layer;
+            text.transform.SetParent(tag.transform, false);
+            text.font = s_Font;
+            text.fontSize = 20f;
+            text.color = color;
+            text.alignment = TextAlignmentOptions.MidlineLeft;
+            text.enableWordWrapping = false;
+            text.richText = false;
+            text.raycastTarget = false;
+            text.text = voter;
+            float width = text.GetPreferredValues(voter, 300f, 0f).x + 2f;
+            RectTransform textRect = text.rectTransform;
+            textRect.anchorMin = textRect.anchorMax = new Vector2(0f, 0.5f);
+            textRect.pivot = new Vector2(0f, 0.5f);
+            textRect.anchoredPosition = new Vector2(cursor, 0f);
+            textRect.sizeDelta = new Vector2(width, 28f);
+            cursor += width + 14f;
+        }
+
+        ((RectTransform)tag.transform).sizeDelta = new Vector2(cursor - 14f + 10f, 34f);
     }
+
+    /// <summary>What each tag shows now (its voters, colours and avatars), so it is made again only when that changes.</summary>
+    private static readonly Dictionary<GameObject, string> s_Signatures = new();
 
     private static GameObject Make(Transform parent, string name)
     {
@@ -224,22 +278,6 @@ internal static class VoteMarks
         rim.effectColor = new Color(0.78f, 0.66f, 0.42f, 0.9f);
         rim.effectDistance = new Vector2(1.5f, -1.5f);
 
-        GameObject label = new GameObject("Text", typeof(RectTransform));
-        label.layer = tag.layer;
-        label.transform.SetParent(tag.transform, false);
-        RectTransform labelRect = (RectTransform)label.transform;
-        labelRect.anchorMin = Vector2.zero;
-        labelRect.anchorMax = Vector2.one;
-        labelRect.offsetMin = new Vector2(12f, 1f);
-        labelRect.offsetMax = new Vector2(-12f, -1f);
-        TextMeshProUGUI text = label.AddComponent<TextMeshProUGUI>();
-        text.font = s_Font;
-        text.fontSize = 20f;
-        text.color = Color.white;
-        text.alignment = TextAlignmentOptions.Center;
-        text.enableWordWrapping = false;
-        text.richText = true;
-        text.raycastTarget = false;
         return tag;
     }
 

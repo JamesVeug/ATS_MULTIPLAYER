@@ -29,6 +29,9 @@ internal static class SessionList
         public bool Own;
         public string Version;
 
+        /// <summary>P-07: the host's avatar (a key of <see cref="Avatars"/>), or none.</summary>
+        public string Avatar;
+
         public bool OtherVersion => Version != Plugin.PLUGIN_VERSION;
 
         public bool Joinable => !Own && !OtherVersion && (MaxPlayers <= 0 || Players < MaxPlayers);
@@ -49,6 +52,8 @@ internal static class SessionList
         listing.Properties["host"] = Configs.PlayerName;
         listing.Properties["password"] = Configs.RoomPassword.Length > 0 ? "1" : "0";
         listing.Properties["version"] = Plugin.PLUGIN_VERSION;
+        // P-07: the host's avatar beside its name in the others' list
+        listing.Properties["avatar"] = Avatars.Local(1) ?? ""; // the host is actor 1 in the relay
         Browser?.SetHostedRoomListing(listing);
     }
 
@@ -110,6 +115,7 @@ internal static class SessionList
                 Password = r.Get("password") == "1",
                 Own = r.Get("own") == "1",
                 Version = r.Get("version") ?? "?",
+                Avatar = r.Get("avatar"),
             })
             .OrderBy(e => e.Joinable ? 0 : 1).ThenBy(e => e.Host).ThenBy(e => e.Room)
             .ToList();
@@ -125,7 +131,7 @@ internal static class SessionList
         ["rooms"] = Rooms().Select(e => new Dictionary<string, object>
         {
             ["room"] = e.Room, ["host"] = e.Host, ["players"] = e.Players, ["maxPlayers"] = e.MaxPlayers,
-            ["password"] = e.Password, ["own"] = e.Own, ["version"] = e.Version, ["joinable"] = e.Joinable,
+            ["password"] = e.Password, ["own"] = e.Own, ["version"] = e.Version, ["joinable"] = e.Joinable, ["avatar"] = e.Avatar,
         }).ToList(),
         ["popup"] = MenuDoor.Instance?.ListPopup?.Report(),
     };

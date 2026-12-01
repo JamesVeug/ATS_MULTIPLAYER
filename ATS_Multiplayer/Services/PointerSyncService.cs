@@ -57,6 +57,10 @@ internal class PointerSyncService : ANetworkService
         public GameObject Marker;
         public TMP_Text Label;
 
+        /// <summary>P-07: the player's avatar on the name plate, and its key as last drawn.</summary>
+        public Image Avatar;
+        public string AvatarKey;
+
         // P-03
         public ActivityState Activity;
         public string ActivityKey = "";
@@ -335,8 +339,9 @@ internal class PointerSyncService : ANetworkService
         Camera camera = GameState.Main?.AppServices?.BlackboardService?.MainCamera.Value;
         Canvas canvas = PointerCanvas();
         float now = Time.realtimeSinceStartup;
-        foreach (Remote remote in m_Remotes.Values)
+        foreach (KeyValuePair<int, Remote> pair in m_Remotes)
         {
+            Remote remote = pair.Value;
             DrawActivity(remote, now, camera, canvas);
             bool show = here != Where.Hidden && remote.Where == here && remote.Key == key && now - remote.HeardAt < StaleAfter && camera != null && canvas != null;
             if (!show)
@@ -364,6 +369,15 @@ internal class PointerSyncService : ANetworkService
             EnsureMarker(remote, canvas);
             remote.Marker.SetActive(true);
             remote.Label.text = remote.Name;
+            // P-07: the player's avatar as they told it
+            string avatar = Avatars.KeyOfActor(pair.Key);
+            if (avatar != remote.AvatarKey && remote.Avatar != null)
+            {
+                remote.AvatarKey = avatar;
+                remote.Avatar.sprite = Avatars.SpriteOf(avatar);
+                remote.Avatar.enabled = remote.Avatar.sprite != null;
+            }
+
             remote.Marker.transform.position = camera.WorldToCanvasPos(canvas, remote.Shown);
         }
     }
@@ -550,8 +564,20 @@ internal class PointerSyncService : ANetworkService
         RectTransform textRect = (RectTransform)text.transform;
         textRect.anchorMin = Vector2.zero;
         textRect.anchorMax = Vector2.one;
-        textRect.offsetMin = new Vector2(12f, 2f);
+        textRect.offsetMin = new Vector2(44f, 2f);
         textRect.offsetMax = new Vector2(-12f, -2f);
+        // P-07: the player's avatar at the plate's left
+        Image avatar = new GameObject("Avatar", typeof(RectTransform)).AddComponent<Image>();
+        avatar.gameObject.layer = marker.layer;
+        avatar.transform.SetParent(plate.transform, false);
+        RectTransform avatarRect = avatar.rectTransform;
+        avatarRect.anchorMin = avatarRect.anchorMax = new Vector2(0f, 0.5f);
+        avatarRect.pivot = new Vector2(0f, 0.5f);
+        avatarRect.anchoredPosition = new Vector2(8f, 0f);
+        avatarRect.sizeDelta = new Vector2(30f, 30f);
+        avatar.preserveAspect = true;
+        avatar.raycastTarget = false;
+        remote.Avatar = avatar;
         TextMeshProUGUI label = text.AddComponent<TextMeshProUGUI>();
         label.font = m_NameFont;
         label.fontSize = 22f;
@@ -560,7 +586,7 @@ internal class PointerSyncService : ANetworkService
         label.enableWordWrapping = false;
         label.raycastTarget = false;
         label.text = remote.Name;
-        plateRect.sizeDelta = new Vector2(label.GetPreferredValues(remote.Name ?? "", 400f, 40f).x + 26f, 34f);
+        plateRect.sizeDelta = new Vector2(label.GetPreferredValues(remote.Name ?? "", 400f, 40f).x + 58f, 38f);
         remote.Label = label;
         remote.Marker = marker;
     }

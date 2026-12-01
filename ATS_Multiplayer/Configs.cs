@@ -15,6 +15,7 @@ internal static class Configs
     private static ConfigEntry<string> s_JoinAddress;
     private static ConfigEntry<Key> s_WindowKey;
     private static ConfigEntry<Key> s_ChatKey;
+    private static ConfigEntry<string> s_Avatar;
     private static ConfigEntry<bool> s_ListSession;
     private static ConfigEntry<bool> s_ActionNotices;
     private static ConfigEntry<bool> s_TraceLogging;
@@ -39,6 +40,13 @@ internal static class Configs
     public const string PicksVote = "Majority vote (host breaks ties)";
     public const string PicksHost = "Only the host";
     public const string PicksAnyone = "Anyone";
+
+    /// <summary>P-07: the player's avatar (a key of <see cref="Avatars"/>; empty: the default).</summary>
+    public static string Avatar
+    {
+        get => (s_Avatar.Value ?? "").Trim();
+        set => s_Avatar.Value = value ?? "";
+    }
 
     public static string PlayerName
     {
@@ -142,6 +150,7 @@ internal static class Configs
         // tooltip; a value range shows as a slider and a list as a dropdown. So: keys a player reads as labels, in the order
         // a player needs them (joining, then hosting, then the host's rules), and no range on the port.
         s_PlayerName = config.Bind("Multiplayer", "Your Name", "Player", "Your name in a session: the others see it beside your pointer and in the player list.");
+        s_Avatar = config.Bind("Multiplayer", "Avatar", "", "Your picture in a session, beside your name: picked in the Multiplayer screen (a species or a trader). Empty: a species picture is chosen for you.");
         // N-04: Steam for players (rooms by name, invites and Join Game), the address for local networks and tests. The
         // Multiplayer screen changes it too; when Steam is not running (a copy from another store) the address is used
         s_Connection = config.Bind("Multiplayer", "Connection", ConnectionSteam, new ConfigDescription(

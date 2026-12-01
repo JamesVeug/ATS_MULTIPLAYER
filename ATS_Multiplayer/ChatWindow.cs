@@ -39,7 +39,13 @@ internal class ChatWindow : MonoBehaviour
         public string Text;
         public bool Notice;
         public float At;
+
+        /// <summary>P-07: the avatar of the player the line is from (or a notice is about), as it was then; null for none.</summary>
+        public string Avatar;
     }
+
+    private const float AvatarSize = 22f;
+    private readonly List<(GameObject row, Image avatar, TMP_Text text)> m_LineRows = new();
 
     private static readonly List<Line> s_Lines = new();
     private static int s_Shown;
@@ -59,7 +65,7 @@ internal class ChatWindow : MonoBehaviour
 
     public static void Add(string name, int actor, string text)
     {
-        s_Lines.Add(new Line { Name = name, Actor = actor, Text = text, At = Time.realtimeSinceStartup });
+        s_Lines.Add(new Line { Name = name, Actor = actor, Text = text, At = Time.realtimeSinceStartup, Avatar = Avatars.KeyOfActor(actor) });
         Trim();
     }
 
@@ -74,7 +80,7 @@ internal class ChatWindow : MonoBehaviour
             return;
         }
 
-        s_Lines.Add(new Line { Actor = actor, Text = text, Notice = true, At = Time.realtimeSinceStartup });
+        s_Lines.Add(new Line { Actor = actor, Text = text, Notice = true, At = Time.realtimeSinceStartup, Avatar = Avatars.KeyOfActor(actor) });
         Trim();
     }
 
@@ -249,19 +255,58 @@ internal class ChatWindow : MonoBehaviour
         m_Root.SetActive(true);
         // At the bottom left; on the world map right of the game's own panel there (tutorials, deeds)
         ((RectTransform)m_Root.transform).anchoredPosition = new Vector2(GameState.Current == GameState.Phase.WorldMap ? WorldMapLeft : 14f, 230f);
-        string text = string.Join("\n", lines.Select(Format));
+        s_Shown = lines.Count;
+        float bottom = Pad + (m_Open ? 44f : 0f);
+        float y = bottom;
         if (lines.Count == 0)
         {
-            text = $"<color=#{ColorUtility.ToHtmlStringRGB(Faint)}>Type a line for the other players. Enter sends it, Esc closes.</color>";
+            // The hint, with nothing said yet
+            string hint = $"<color=#{ColorUtility.ToHtmlStringRGB(Faint)}>Type a line for the other players. Enter sends it, Esc closes.</color>";
+            m_Log.gameObject.SetActive(true);
+            m_Log.text = hint;
+            float hintHeight = Mathf.Max(20f, m_Log.GetPreferredValues(hint, Width - 2f * Pad, 0f).y + 2f);
+            RectTransform log = (RectTransform)m_Log.transform;
+            log.anchoredPosition = new Vector2(Pad, y);
+            log.sizeDelta = new Vector2(Width - 2f * Pad, hintHeight);
+            y += hintHeight;
+        }
+        else
+        {
+            m_Log.gameObject.SetActive(false);
         }
 
-        m_Log.text = text;
-        s_Shown = lines.Count;
-        float logHeight = Mathf.Max(20f, m_Log.GetPreferredValues(text, Width - 2f * Pad, 0f).y + 2f);
-        RectTransform log = (RectTransform)m_Log.transform;
-        log.anchoredPosition = new Vector2(Pad, Pad + (m_Open ? 44f : 0f));
-        log.sizeDelta = new Vector2(Width - 2f * Pad, logHeight);
-        ((RectTransform)m_Root.transform).sizeDelta = new Vector2(Width, logHeight + 2f * Pad + (m_Open ? 44f : 0f));
+        // P-07: a row per line, the newest at the bottom, each with its player's avatar
+        while (m_LineRows.Count < lines.Count)
+        {
+            m_LineRows.Add(MakeLineRow());
+        }
+
+        for (int i = 0; i < m_LineRows.Count; i++)
+        {
+            int index = lines.Count - 1 - i;
+            (GameObject row, Image avatar, TMP_Text text) = m_LineRows[i];
+            row.SetActive(index >= 0);
+            if (index < 0)
+            {
+                continue;
+            }
+
+            Line line = lines[index];
+            string words = Format(line);
+            text.text = words;
+            float width = Width - 2f * Pad - AvatarSize - 6f;
+            float height = Mathf.Max(AvatarSize, text.GetPreferredValues(words, width, 0f).y + 2f);
+            RectTransform rowRect = (RectTransform)row.transform;
+            rowRect.anchoredPosition = new Vector2(Pad, y);
+            rowRect.sizeDelta = new Vector2(Width - 2f * Pad, height);
+            ((RectTransform)text.transform).sizeDelta = new Vector2(width, height);
+            Sprite sprite = Avatars.SpriteOf(line.Avatar);
+            avatar.sprite = sprite;
+            avatar.enabled = sprite != null;
+            y += height + 2f;
+        }
+
+        ((RectTransform)m_Root.transform).sizeDelta = new Vector2(Width, y - 2f + Pad);
     }
 
     private static string Format(Line line)
@@ -277,6 +322,34 @@ internal class ChatWindow : MonoBehaviour
     }
 
     // ---- made of the game's parts ----
+
+    /// <summary>P-07: a line's row: the avatar at its top left, the words beside it.</summary>
+    private (GameObject, Image, TMP_Text) MakeLineRow()
+    {
+        GameObject row = new GameObject("Line", typeof(RectTransform));
+        row.layer = m_Root.layer;
+        row.transform.SetParent(m_Root.transform, false);
+        RectTransform rect = (RectTransform)row.transform;
+        rect.anchorMin = rect.anchorMax = rect.pivot = new Vector2(0f, 0f);
+
+        Image avatar = new GameObject("Avatar", typeof(RectTransform)).AddComponent<Image>();
+        avatar.gameObject.layer = row.layer;
+        avatar.transform.SetParent(row.transform, false);
+        RectTransform avatarRect = avatar.rectTransform;
+        avatarRect.anchorMin = avatarRect.anchorMax = avatarRect.pivot = new Vector2(0f, 1f);
+        avatarRect.anchoredPosition = Vector2.zero;
+        avatarRect.sizeDelta = new Vector2(AvatarSize, AvatarSize);
+        avatar.preserveAspect = true;
+        avatar.raycastTarget = false;
+
+        TMP_Text text = Text("Text", row.transform, m_Log.font, 16f);
+        text.richText = true;
+        text.alignment = TextAlignmentOptions.TopLeft;
+        RectTransform textRect = (RectTransform)text.transform;
+        textRect.anchorMin = textRect.anchorMax = textRect.pivot = new Vector2(0f, 1f);
+        textRect.anchoredPosition = new Vector2(AvatarSize + 6f, 0f);
+        return (row, avatar, text);
+    }
 
     private bool EnsureBuilt()
     {
@@ -303,6 +376,7 @@ internal class ChatWindow : MonoBehaviour
         }
 
         m_Canvas = canvas;
+        m_LineRows.Clear();
         Build(canvas);
         return true;
     }
@@ -421,7 +495,7 @@ internal class ChatWindow : MonoBehaviour
         ["inputFocused"] = Instance != null && Instance.m_Input != null && Instance.m_Input.isFocused,
         ["inputLocked"] = Instance != null && MB.InputService != null && MB.InputService.HasLock(Instance),
         ["lastSubmit"] = Instance?.m_LastSubmit,
-        ["lines"] = s_Lines.Skip(Math.Max(0, s_Lines.Count - 12)).Select(l => l.Notice ? $"[notice] {l.Text}" : $"{l.Name}: {l.Text}").ToList(),
+        ["lines"] = s_Lines.Skip(Math.Max(0, s_Lines.Count - 12)).Select(l => (l.Notice ? $"[notice] {l.Text}" : $"{l.Name}: {l.Text}") + (l.Avatar != null ? $" | avatar {l.Avatar}" : "")).ToList(),
         ["chatKey"] = Configs.ChatKey.ToString(),
     };
 }

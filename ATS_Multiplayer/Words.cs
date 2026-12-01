@@ -33,6 +33,9 @@ internal static class Words
     public static string UseSteamButton { get; private set; }
     public static string UseAddressButton { get; private set; }
     public static string SessionsCaption { get; private set; }
+    public static string AvatarCaption { get; private set; }
+    public static string AvatarButton { get; private set; }
+    public static string AvatarHeader { get; private set; }
     public static string SessionsLine { get; private set; }
     public static string SessionsLineSteam { get; private set; }
     public static string FindButton { get; private set; }
@@ -78,6 +81,10 @@ internal static class Words
         ConnectionNoSteam = Add("ConnectionNoSteam", "The host's address (Steam is not running here).");
         UseSteamButton = Add("UseSteamButton", "Use Steam");
         UseAddressButton = Add("UseAddressButton", "Use address");
+        // P-07: the player's avatar
+        AvatarCaption = Add("AvatarCaption", "Your name, and your picture: {0}");
+        AvatarButton = Add("AvatarButton", "Picture");
+        AvatarHeader = Add("AvatarHeader", "Pick your picture: the others see it beside your name");
         // N-05: the open sessions' list
         SessionsCaption = Add("SessionsCaption", "Open sessions");
         SessionsLine = Add("SessionsLine", "Sessions hosted on your local network (port {0}).");

@@ -41,6 +41,8 @@ internal class PlayersPanel : MonoBehaviour
     private Button m_Start;
     private Button m_CloseVotes;
     private readonly List<(Image dot, TMP_Text name, TMP_Text ping)> m_Rows = new();
+    // P-07: each row's avatar, beside m_Rows
+    private readonly List<Image> m_Avatars = new();
     private float m_NextRefresh;
     private Dictionary<int, string> m_Known = new();
     private string m_KnownRoom;
@@ -129,6 +131,9 @@ internal class PlayersPanel : MonoBehaviour
             IPlayer player = players[i];
             ((RectTransform)m_Rows[i].dot.transform.parent).anchoredPosition = new Vector2(Pad, -y);
             m_Rows[i].dot.color = PointerSyncService.ColorOf(player.ActorID);
+            Sprite avatar = Avatars.SpriteOf(player);
+            m_Avatars[i].sprite = avatar;
+            m_Avatars[i].enabled = avatar != null;
             m_Rows[i].name.text = player.Name + (player.IsHost ? "  (host)" : "") + (player.IsLocal ? "  (you)" : "");
             m_Rows[i].ping.text = player.IsHost ? "" : Ping(player);
             y += RowHeight;
@@ -243,6 +248,7 @@ internal class PlayersPanel : MonoBehaviour
         }
 
         m_Rows.Clear();
+        m_Avatars.Clear();
         m_Canvas = canvas;
         Build(canvas);
         return true;
@@ -318,13 +324,19 @@ internal class PlayersPanel : MonoBehaviour
     {
         GameObject row = Child("Player", m_Root.transform);
         ((RectTransform)row.transform).sizeDelta = new Vector2(Width - 2f * Pad, RowHeight);
+        // P-07: the player's avatar, their colour as a dot on its corner
+        Image avatar = Child("Avatar", row.transform).AddComponent<Image>();
+        Place(avatar, 0f, 0f, 24f, 24f);
+        avatar.preserveAspect = true;
+        avatar.raycastTarget = false;
+        m_Avatars.Add(avatar);
         Image dot = Child("Dot", row.transform).AddComponent<Image>();
-        Place(dot, 2f, 7f, 12f, 12f);
+        Place(dot, 17f, 15f, 10f, 10f);
         dot.raycastTarget = false;
         TMP_Text name = Label("Name", m_TextFont, 17f, Ink, row.transform);
         name.enableWordWrapping = false;
         name.overflowMode = TextOverflowModes.Ellipsis;
-        Place(name, 22f, 2f, Width - 2f * Pad - 90f, RowHeight);
+        Place(name, 32f, 2f, Width - 2f * Pad - 100f, RowHeight);
         TMP_Text ping = Label("Ping", m_LabelFont, 15f, Faint, row.transform);
         ping.alignment = TextAlignmentOptions.TopRight;
         Place(ping, Width - 2f * Pad - 70f, 4f, 70f, RowHeight);
@@ -437,7 +449,8 @@ internal class PlayersPanel : MonoBehaviour
         ["visible"] = Visible,
         ["shown"] = m_Root != null && m_Root.activeInHierarchy,
         ["title"] = m_Title?.text,
-        ["players"] = m_Rows.Where(r => r.dot.transform.parent.gameObject.activeSelf).Select(r => r.name.text + (r.ping.text.Length > 0 ? " | " + r.ping.text : "")).ToList(),
+        ["players"] = m_Rows.Select((r, i) => (r, i)).Where(x => x.r.dot.transform.parent.gameObject.activeSelf)
+            .Select(x => x.r.name.text + (x.r.ping.text.Length > 0 ? " | " + x.r.ping.text : "") + (m_Avatars[x.i].enabled ? " | avatar " + m_Avatars[x.i].sprite?.name : "")).ToList(),
         ["lines"] = m_Lines != null && m_Lines.gameObject.activeSelf ? m_Lines.text : "",
         ["startButton"] = m_Start != null && m_Start.gameObject.activeSelf,
         ["closeVotesButton"] = m_CloseVotes != null && m_CloseVotes.gameObject.activeSelf,

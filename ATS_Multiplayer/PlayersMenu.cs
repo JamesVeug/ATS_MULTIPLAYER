@@ -49,6 +49,9 @@ internal class PlayersMenu : Popup
     {
         public GameObject Root;
         public Image Dot;
+
+        /// <summary>P-07: the player's avatar.</summary>
+        public Image Avatar;
         public TMP_Text Name;
         public TMP_Text Detail;
         public Button Kick;
@@ -306,10 +309,14 @@ internal class PlayersMenu : Popup
         layout.preferredHeight = RowHeight;
         layout.minHeight = RowHeight;
 
-        row.Dot = Child<Image>(row.Root.transform, "Dot", new Vector2(14f, -12f), new Vector2(14f, 14f));
+        // P-07: the player's avatar, their colour as a dot on its corner
+        row.Avatar = Child<Image>(row.Root.transform, "Avatar", new Vector2(6f, -4f), new Vector2(48f, 48f));
+        row.Avatar.preserveAspect = true;
+        row.Avatar.raycastTarget = false;
+        row.Dot = Child<Image>(row.Root.transform, "Dot", new Vector2(40f, -38f), new Vector2(14f, 14f));
         row.Dot.raycastTarget = false;
-        row.Name = TextIn(row.Root.transform, "Name", m_NameFont, 21f, Ink, new Vector2(38f, -4f), new Vector2(Width - KickWidth - 80f, 28f));
-        row.Detail = TextIn(row.Root.transform, "Detail", m_Close.GetComponentInChildren<TMP_Text>(true).font, 16f, Faint, new Vector2(38f, -31f), new Vector2(Width - KickWidth - 80f, 22f));
+        row.Name = TextIn(row.Root.transform, "Name", m_NameFont, 21f, Ink, new Vector2(64f, -4f), new Vector2(Width - KickWidth - 106f, 28f));
+        row.Detail = TextIn(row.Root.transform, "Detail", m_Close.GetComponentInChildren<TMP_Text>(true).font, 16f, Faint, new Vector2(64f, -31f), new Vector2(Width - KickWidth - 106f, 22f));
 
         row.Kick = MakeButton("Kick", "Kick", () => OnKick(row));
         row.Kick.transform.SetParent(row.Root.transform, false);
@@ -433,6 +440,9 @@ internal class PlayersMenu : Popup
             }
 
             row.Dot.color = PointerSyncService.ColorOf(player.ActorID);
+            Sprite avatar = Avatars.SpriteOf(player);
+            row.Avatar.sprite = avatar;
+            row.Avatar.enabled = avatar != null;
             row.Name.text = player.Name + (player.IsHost ? "  (host)" : "") + (player.IsLocal ? "  (you)" : "");
             row.Detail.text = Detail(session, player, now);
             bool kickable = session.IsHost && !player.IsLocal;

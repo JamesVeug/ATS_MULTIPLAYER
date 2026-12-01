@@ -44,6 +44,34 @@ internal static class ControlTools
 
                 return Json(PlayersPanel.Instance.Report());
             });
+        Add(addTool, "avatar", "P-07: this game's avatar (the setting, as the Multiplayer screen shows it: its picture and caption, the picker), every avatar a player may pick (key, name), and the avatar this game holds for each player in the session; {pick: key} opens the Multiplayer screen's picker and presses that portrait as a click does (the main menu, the screen open); {set: key} sets the setting without the screen.", false,
+            "{\"type\":\"object\",\"properties\":{\"pick\":{\"type\":\"string\"},\"set\":{\"type\":\"string\"}}}",
+            args =>
+            {
+                JObject json = Parse(args);
+                if (json.Value<string>("set") is { } set)
+                {
+                    Configs.Avatar = set;
+                }
+
+                if (json.Value<string>("pick") is { } pick)
+                {
+                    string why = MenuDoor.Instance?.Popup?.PressAvatar(pick) ?? "the Multiplayer screen is not made";
+                    if (why != null)
+                    {
+                        throw new InvalidOperationException(why);
+                    }
+                }
+
+                return Json(new Dictionary<string, object>
+                {
+                    ["setting"] = Configs.Avatar,
+                    ["screen"] = MenuDoor.Instance?.Popup?.AvatarReport(),
+                    ["players"] = Session.Instance.Players().Select(p => $"{p.Name}: {Avatars.KeyOf(p)}").ToList(),
+                    ["choices"] = Avatars.All.Select(c => $"{c.Key} ({c.Name})").ToList(),
+                });
+            });
+
         Add(addTool, "sessions", "N-05: the open sessions' list as this game keeps it (browsing, the connection, every session seen with its host, players, password, version and whether it can be joined) and the list's screen as shown; {open: true|false} opens or closes the screen as the Multiplayer screen's Find and its close button do (the main menu only); {refresh: true} presses Refresh; {press_join: room} presses that session's Join (its room's name or address); {browse: true|false} keeps the list without the screen.", false,
             "{\"type\":\"object\",\"properties\":{\"open\":{\"type\":\"boolean\"},\"refresh\":{\"type\":\"boolean\"},\"press_join\":{\"type\":\"string\"},\"browse\":{\"type\":\"boolean\"}}}",
             args =>
