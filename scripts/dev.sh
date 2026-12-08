@@ -1,7 +1,7 @@
 #!/bin/bash
 # Two copies of Against the Storm on this machine, for the multiplayer mod's checks, in Git Bash: `source scripts/dev.sh`.
-# It drives the Against the Storm harness (UNITY_BUILD_MCP's ats branch, its worktree beside this one: ATS_MCP_ROOT; was
-# ATS_MCP, retired 2026-12-01), whose instance 2 is the host and
+# It drives the Against the Storm harness (UNITY_BUILD_MCP's against_the_storm branch, its worktree beside this one:
+# ATS_MCP_ROOT; the ats branch's UNITY_BUILD_MCP-ats until 2026-12-09, ATS_MCP until 2026-12-01), whose instance 2 is the host and
 # instance 3 the guest, each on a test profile of the harness's, with only the API, the harness and this mod loaded.
 #
 #   mp_start [host-profile] [guest-profile]   quit both, build and deploy the mod, start the host on the world map
@@ -31,7 +31,7 @@
 #   mp_checks                                 R-13: the guest's checks of its parts against the host's (passed, skipped, repairs) and R-12's news
 #   mp_quit                                   quit both cleanly (each player's profile stays the one the game opens next)
 
-ATS_MCP_ROOT="${ATS_MCP_ROOT:-/c/GitProjects/UNITY_BUILD_MCP-ats}"
+ATS_MCP_ROOT="${ATS_MCP_ROOT:-/c/GitProjects/UNITY_BUILD_MCP-against_the_storm}"
 MP_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 MP_PLUGINS='["ATS_API_Devs-API","ATS_Control","ATS_Multiplayer"]'
 
@@ -150,12 +150,14 @@ mp_play() {
    else
      echo "the deployed mod is newer than every source: no build"
    fi
-   # one at a time to the control server (the second asks the first to let go of the game's single-instance mutex), then both load at once
+   # one at a time to the control server (the second asks the first to let go of the game's single-instance mutex): both then load
+   # at once; their profiles are switched one after the other (the game's list of profiles is one file both copies write: switched
+   # at once, the guest stayed on whatever profile the game last opened, once the player's own)
    "$mcp" game_launch "{\"instance\": 2, \"only_plugins\": $MP_PLUGINS, \"timeout\": 240}" | tail -1
    "$mcp" game_launch "{\"instance\": 3, \"only_plugins\": ${MP_GUEST_PLUGINS:-$MP_PLUGINS}, \"timeout\": 240}" | tail -1
-   "$mcp" game_quickstart "{\"instance\": 2, \"profile\": \"$host\", \"stay_in_menu\": true, \"timeout\": 400}" | grep -E "^phase|isError|did not" | sed 's/^/host: /' &
-   "$mcp" game_quickstart "{\"instance\": 3, \"profile\": \"$guest\", \"stay_in_menu\": true, \"timeout\": 400}" | grep -E "^phase|isError|did not" | sed 's/^/guest: /' &
-   wait)
+   "$mcp" game_quickstart "{\"instance\": 2, \"profile\": \"$host\", \"stay_in_menu\": true, \"timeout\": 400}" | grep -E "^phase|isError|did not" | sed 's/^/host: /'
+   "$mcp" game_quickstart "{\"instance\": 3, \"profile\": \"$guest\", \"stay_in_menu\": true, \"timeout\": 400}" | grep -E "^phase|isError|did not" | sed 's/^/guest: /')
+  mp_harness guest profile_list | grep -q "\"current\": \"$guest\"" || echo "WARNING: the guest is not on $guest"
   mp_host configure "{\"name\":\"Host\",\"port\":$port,\"playerId\":\"host-0001\"}" >/dev/null
   mp_guest configure "{\"name\":\"Guest\",\"port\":$((port + 1)),\"playerId\":\"guest-0001\",\"joinAddress\":\"127.0.0.1:$port\"}" >/dev/null
   # after the menu: the game applies its own resolution as it starts

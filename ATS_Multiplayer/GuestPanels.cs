@@ -9,7 +9,12 @@ using Eremite.Buildings.UI.Altars;
 using Eremite.Buildings.UI.BlackMarkets;
 using Eremite.Buildings.UI.PerkCrafters;
 using Eremite.Buildings.UI.Seals;
+using Eremite.Buildings.UI.Trade;
 using Eremite.Controller;
+using Eremite.Model;
+using Eremite.Model.State;
+using Eremite.Model.Trade;
+using Eremite.Services;
 using Eremite.View.Popups;
 using UnityEngine;
 
@@ -62,6 +67,7 @@ internal static class GuestPanels
     /// <summary>Every frame (<see cref="ActionSyncService"/>).</summary>
     public static void Update()
     {
+        FollowTrader();
         if (s_RedrawAt.Count == 0)
         {
             return;
@@ -159,6 +165,135 @@ internal static class GuestPanels
         }
     }
 
+    private static float s_NextTraderLook;
+    private static string s_TraderShown;
+
+    /// <summary>
+    /// B-03: the trader's panel (a popup, not a building's panel) reads the village's and the trader's goods only as it is
+    /// set up and after its own trade, which on a guest is asked of the host: a guest's own trade showed the old goods
+    /// until the panel was opened again, and another player's trade never showed. In a session's settlement, while it is
+    /// open, both sides' goods (and the trader's perks) are looked at four times a second and, when they change, the panel
+    /// is set up again as after its own trade, the goods its player has put on the table kept as far as they still can be.
+    /// </summary>
+    private static void FollowTrader()
+    {
+        if (GameState.Current != GameState.Phase.Game || Session.Instance == null || !Session.Instance.InRoom)
+        {
+            s_TraderShown = null;
+            return;
+        }
+
+        float now = Time.unscaledTime;
+        if (now < s_NextTraderLook)
+        {
+            return;
+        }
+
+        s_NextTraderLook = now + 0.25f;
+        TraderPanel panel = ShownTraderPanel();
+        if (panel == null)
+        {
+            s_TraderShown = null;
+            return;
+        }
+
+        try
+        {
+            ITradeService trade = GameController.Instance.GameServices.TradeService;
+            TraderVisitState visit = VisitNow(trade, panel.visit);
+            // The trader's arrival too: a guest's panel opened as the trader came (its state a moment behind) said it was on its way
+            bool here = visit != null && (visit.isExtra || trade.IsMainTraderInTheVillage());
+            string key = visit == null ? "none" : $"{here}|{visit.GetHashCode()}|{Goods(visit.goods)}|{Goods(trade.GetVillageOffer(visit))}|{string.Join(",", visit.offeredEffects?.Select(e => e.sold ? 1 : 0) ?? Enumerable.Empty<int>())}";
+            if (s_TraderShown == null || key == s_TraderShown)
+            {
+                s_TraderShown = key; // opened since the last look: it shows the goods as they are now
+                return;
+            }
+
+            s_TraderShown = key;
+            RedrawTrader(panel, visit);
+        }
+        catch (Exception e)
+        {
+            Plugin.Log.LogWarning($"Could not follow the trader's panel: {e}");
+            s_NextTraderLook = now + 5f;
+        }
+    }
+
+    private static TraderPanel[] s_TraderPanels = Array.Empty<TraderPanel>();
+
+    /// <summary>
+    /// The trader's panel on screen. Not the game's <c>TraderPanel.Instance</c>: on a guest it was not the panel shown
+    /// (seen 2026-12-09), so the scene's trader panels are found once (again after a scene change) and the shown one taken.
+    /// </summary>
+    private static TraderPanel ShownTraderPanel()
+    {
+        if (s_TraderPanels.Length == 0 || s_TraderPanels.Any(p => p == null))
+        {
+            s_TraderPanels = UnityEngine.Object.FindObjectsOfType<TraderPanel>(true);
+        }
+
+        return s_TraderPanels.FirstOrDefault(p => p != null && p.IsShown());
+    }
+
+    /// <summary>The visit the panel shows, as the state holds it now (a part sent whole makes new objects).</summary>
+    private static TraderVisitState VisitNow(ITradeService trade, TraderVisitState shown) =>
+        shown == null ? null : shown.isExtra ? trade.FindVisitBySource(shown.sourceId) ?? shown : trade.GetCurrentMainVisit() ?? shown;
+
+    private static string Goods(IEnumerable<Good> goods) => goods == null ? "" : string.Join(",", goods.Select(g => $"{g.name}:{g.amount}"));
+
+    private static void RedrawTrader(TraderPanel panel, TraderVisitState visit)
+    {
+        Dictionary<string, int> village = Offered(panel.villagePanel?.Offer);
+        Dictionary<string, int> trader = Offered(panel.traderPanel?.Offer);
+        Redrawing = true;
+        try
+        {
+            panel.visit = visit;
+            panel.SetUpContent();
+            if (panel.HasActiveTrader())
+            {
+                Reoffer(panel.villagePanel, village);
+                Reoffer(panel.traderPanel, trader);
+                panel.UpdateOffer();
+            }
+
+            s_Redrawn++;
+            s_TraderRedrawn++;
+            s_Last = "TraderPanel";
+        }
+        finally
+        {
+            Redrawing = false;
+        }
+    }
+
+    private static int s_TraderRedrawn;
+
+    private static Dictionary<string, int> Offered(TradingOffer offer) =>
+        offer?.goods == null ? new Dictionary<string, int>() : offer.goods.Values.Where(g => g.offeredAmount > 0).ToDictionary(g => g.goodName, g => g.offeredAmount);
+
+    /// <summary>The goods its player had put on the table, put back as far as the side still has them.</summary>
+    private static void Reoffer(TradingGoodsPanel side, Dictionary<string, int> offered)
+    {
+        if (side?.Offer?.goods == null || offered.Count == 0)
+        {
+            return;
+        }
+
+        foreach (TradingGood good in side.Offer.goods.Values)
+        {
+            if (offered.TryGetValue(good.goodName, out int amount))
+            {
+                int sum = good.Sum;
+                good.offeredAmount = Math.Min(amount, sum);
+                good.storageAmount = sum - good.offeredAmount;
+            }
+        }
+
+        side.Refresh();
+    }
+
     /// <summary>The building on screen now under the panel's building's id (R-06 may have made it again).</summary>
     private static Building Current(Building shown)
     {
@@ -170,5 +305,5 @@ internal static class GuestPanels
         return GameController.Instance.GameServices.BuildingsService.Buildings.TryGetValue(shown.BuildingState.id, out Building now) ? now : null;
     }
 
-    public static Dictionary<string, object> Report() => new() { ["redrawn"] = s_Redrawn, ["last"] = s_Last };
+    public static Dictionary<string, object> Report() => new() { ["redrawn"] = s_Redrawn, ["last"] = s_Last, ["traderRedrawn"] = s_TraderRedrawn, ["traderShown"] = s_TraderShown, ["traderPanels"] = s_TraderPanels.Count(p => p != null) };
 }

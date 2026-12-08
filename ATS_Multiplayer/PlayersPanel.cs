@@ -112,6 +112,7 @@ internal class PlayersPanel : MonoBehaviour
         }
 
         m_Root.SetActive(true);
+        Position(phase);
         float y = Pad;
         // The host's address is in the Players menu and the Multiplayer screen, not on screen while playing
         m_Title.text = !session.IsHost ? "Multiplayer" : session.UsingSteam ? $"Multiplayer: you host room {session.RoomName}" : "Multiplayer: you host";
@@ -252,6 +253,40 @@ internal class PlayersPanel : MonoBehaviour
         m_Known = now;
         m_KnownRoom = session.RoomName;
     }
+
+    private RectTransform m_Stats;
+    private readonly Vector3[] m_Corners = new Vector3[4];
+
+    /// <summary>
+    /// B-03 (the user, 2026-12-09): in a settlement, at the top left just right of the population, builders and housing bar
+    /// (the game's <c>RacesStatsHUD</c>), its top level with the bar's, clear of the orders on the right. On the
+    /// world map, at the top right under its buttons (B-02).
+    /// </summary>
+    private void Position(GameState.Phase phase)
+    {
+        RectTransform rect = (RectTransform)m_Root.transform;
+        if (phase == GameState.Phase.Game && m_Stats == null)
+        {
+            m_Stats = FindObjectOfType<Eremite.View.HUD.RacesStatsHUD>()?.transform as RectTransform;
+        }
+
+        if (phase == GameState.Phase.Game && m_Stats != null && m_Stats.gameObject.activeInHierarchy)
+        {
+            // The bar's top right corner in the canvas's space, measured from the canvas's top left corner
+            RectTransform canvas = (RectTransform)m_Canvas.transform;
+            m_Stats.GetWorldCorners(m_Corners);
+            Vector2 topRight = canvas.InverseTransformPoint(m_Corners[2]);
+            Rect area = canvas.rect;
+            rect.anchorMin = rect.anchorMax = rect.pivot = new Vector2(0f, 1f);
+            rect.anchoredPosition = new Vector2(topRight.x - area.xMin + BesideGap, Mathf.Min(0f, topRight.y - area.yMax));
+            return;
+        }
+
+        rect.anchorMin = rect.anchorMax = rect.pivot = new Vector2(1f, 1f);
+        rect.anchoredPosition = new Vector2(-14f, -TopOffset);
+    }
+
+    private const float BesideGap = 10f;
 
     // ---- made of the game's parts ----
 

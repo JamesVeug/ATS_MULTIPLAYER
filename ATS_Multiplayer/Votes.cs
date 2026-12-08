@@ -624,17 +624,15 @@ internal static class Votes
         }
     }
 
-    /// <summary>A pick's popup open on this game shows a pick that is gone: closed (the next opens from its alert).</summary>
+    /// <summary>
+    /// An order slot's pick window open on this game shows a pick that is gone: closed (the next opens from its alert).
+    /// B-03: the cornerstones', blueprints' and newcomers' windows follow their pick themselves (<see cref="PickPopups"/>:
+    /// set up again for a reroll, more options or the next pick, closed when none waits); closing them here closed the
+    /// host's blueprints when a guest rerolled them.
+    /// </summary>
     public static void HidePopups(string kind)
     {
-        Popup popup = kind switch
-        {
-            Cornerstone => UnityEngine.Object.FindObjectOfType<RewardPickPopup>(),
-            Blueprint => UnityEngine.Object.FindObjectOfType<ReputationRewardsPopup>(),
-            Newcomers => UnityEngine.Object.FindObjectOfType<NewcomersPopup>(),
-            Order => UnityEngine.Object.FindObjectOfType<OrderPickPopup>(),
-            _ => null,
-        };
+        Popup popup = kind == Order ? UnityEngine.Object.FindObjectOfType<OrderPickPopup>() : null;
 
         try
         {

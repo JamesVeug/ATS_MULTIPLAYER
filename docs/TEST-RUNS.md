@@ -2,6 +2,26 @@
 
 What has been seen working in the running game, newest first. Two copies on one machine through the ATS_MCP harness unless a run says otherwise (`CLAUDE.md`, Testing a change).
 
+## 2026-12-09: the user's third bug list (B-03)
+
+Game 1.11.5R, mod 0.1.0, Direct transport, 127.0.0.1:7777, started with `mp_play`. Host instance 2 on `MCP Test Tutorial` (the play test's settlement won, back on the world map; a new one embarked: Royal Woodlands, Settler), guest instance 3 on `MCP Test 2`. The play test's logs were read first (the harvest tool's end, the trades, the moves).
+
+| Check | Seen |
+|---|---|
+| The players panel | At the top left, right of the population bar, its top level with the bar's (screenshot) |
+| The host sacrifices wood at the hearth (`hearth_sacrifice`), then stops | The hearth view's shield on, then off, on the guest |
+| A site the host placed (Woodcutters' Camp, 64,58), moved by the guest (`build_move`) to 70,58 | The host moved it; the guest's grid as the host's: 64-65,58-59 free, 70-71,58-59 the camp. The guest's path over the old fields (`road_place`): asked, the host built 4 path sites |
+| The guest's storage panel open, the harvest slot picked, a tree marked | After the host's answer the panel was shown again 3 times; the harvest tool stayed on |
+| Picks "anyone"; the blueprint window open on both; the guest's Reroll (the window's own) | Both windows stayed open with the new options; then a pick of the guest's: both showed the next pick (2 left) |
+| The trader's panel open on both (a trading post spawned, the trader called); the guest's trade through its own panel (offers set, its Confirm) | The guest's panel at once with the village's goods after the trade (Meat 5) and the trader's (Roots 44), the host's panel the same |
+| The host's trade while the guest's panel holds 3 Meat on the table | The guest's panel: its Eggs 30 to 20, the trader's Berries 50 to 47, its 3 Meat still offered |
+| The guest's panel opened while the next trader was on its way, the trader called | Switched to the trader's wares as it arrived (screenshot) |
+| State checks | 426 passed, no repair; one error on each game, the game's own menu generator during the profile switch |
+
+Found: the game's `TraderPanel.Instance` was not the panel shown on the guest (the follow never ran): the shown one is found among the scene's trader panels. A guest's panel opened as the trader arrived said it was on its way: the arrival is followed too. After `test_host_save` and a restart the host's settlement was back at its start (time 0, no trading post): not looked at.
+
+Not checked: the workshop worker panel's guard (no workshop in the run); the old build's path failure itself (not reproduced; the fix is seen).
+
 ## 2026-12-09: the user's second bug list (B-02)
 
 Game 1.11.5R, mod 0.1.0, Direct transport, 127.0.0.1:7777. Host instance 2 on `MCP Test Tutorial`, guest instance 3 on `MCP Test 2`, the API, ATS_Control and this mod on each. The host's test profile was copied aside first (it held the settlement of the user's review), its settlement abandoned to embark anew, and the copy put back after the run. The guest's logs of the review (the freeze, the embark) were read first.

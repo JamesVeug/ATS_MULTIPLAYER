@@ -207,8 +207,11 @@ internal static class GuestObjects
 
     private static readonly Dictionary<Type, MethodInfo[]> s_ViewRefresh = new();
 
-    /// <summary>The methods a building's own update redraws its look with: <c>UpdateView</c>, and the poro's two (C-13).</summary>
-    private static readonly string[] ViewRefreshers = { "UpdateView", "UpdateFullView", "UpdateHappyView" };
+    /// <summary>
+    /// The methods a building's own update redraws its look with: <c>UpdateView</c>, and the poro's two (C-13); B-03: the
+    /// hearth's shield while a fuel is sacrificed, which only its own sacrifice switch redraws (the game's spelling).
+    /// </summary>
+    private static readonly string[] ViewRefreshers = { "UpdateView", "UpdateFullView", "UpdateHappyView", "UpdateSacraficeView" };
 
     /// <summary>
     /// What a building's own update redraws from its state every half second (the hearth's flames and fuel, a house's
@@ -301,7 +304,7 @@ internal static class GuestObjects
             building.BuildingView.Dispose();
             if (was.Placed && !was.Lifted)
             {
-                Services.ConstructionService.RemoveFromGrid(building);
+                RemoveFromGridWhereItWas(building, was);
             }
 
             if (was.Placed)
@@ -332,6 +335,32 @@ internal static class GuestObjects
         }
 
         Object.Destroy(building.gameObject);
+    }
+
+    /// <summary>
+    /// B-03: a building's fields freed where it stood. The grid reads its field, turn and mirroring from its state, which
+    /// already holds the host's when it was moved or turned: the old fields stayed taken on a guest (a road could not go
+    /// where a moved building had stood) and the new ones were freed.
+    /// </summary>
+    private static void RemoveFromGridWhereItWas(Building building, ShownBuilding was)
+    {
+        BuildingState state = building.BuildingState;
+        Vector2Int field = state.field;
+        int rotation = state.rotation;
+        bool mirrored = state.isMirrored;
+        state.field = was.Field;
+        state.rotation = was.Rotation;
+        state.isMirrored = was.Mirrored;
+        try
+        {
+            Services.ConstructionService.RemoveFromGrid(building);
+        }
+        finally
+        {
+            state.field = field;
+            state.rotation = rotation;
+            state.isMirrored = mirrored;
+        }
     }
 
     // ---- R-07: the map ----
