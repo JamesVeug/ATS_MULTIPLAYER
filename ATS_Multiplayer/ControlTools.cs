@@ -56,7 +56,8 @@ internal static class ControlTools
 
                 if (json.Value<string>("pick") is { } pick)
                 {
-                    string why = MenuDoor.Instance?.Popup?.PressAvatar(pick) ?? "the Multiplayer screen is not made";
+                    // PressAvatar answers null when the pick went through: only a missing screen is "not made"
+                    string why = MenuDoor.Instance?.Popup is { } popup ? popup.PressAvatar(pick) : "the Multiplayer screen is not made";
                     if (why != null)
                     {
                         throw new InvalidOperationException(why);

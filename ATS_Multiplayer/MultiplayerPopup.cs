@@ -593,7 +593,7 @@ internal class MultiplayerPopup : Popup
         ["shown"] = m_Avatar != null && m_Avatar.enabled ? m_Avatar.sprite?.name : null,
         ["caption"] = m_NameCaption?.text,
         ["pickerOpen"] = PickerOpen,
-        ["choices"] = m_PickerChoices.Count,
+        ["choices"] = m_PickerChoices.Count(c => c.button != null && c.button.gameObject.activeSelf),
     };
 
     /// <summary>N-04: the other connection, at once (the setting changes with it).</summary>

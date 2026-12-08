@@ -2,6 +2,22 @@
 
 What has been seen working in the running game, newest first. Two copies on one machine through the ATS_MCP harness unless a run says otherwise (`CLAUDE.md`, Testing a change).
 
+## 2026-12-08: DLCs only inside the session whose host bought them (`docs/DLC.md`)
+
+Eremite Games' condition: a DLC is never accessed outside a multiplayer session whose host bought it. Three changes checked: the cover answers only on the session profile, `test_dlc` only takes DLCs away, the avatars offer and show a DLC species only where the DLC check says yes. Host instance 2 on `MCP Test Tutorial` (its settlement, owning both DLCs), guest instance 3 on `MCP Test 2` (both DLCs already marked seen in its progress), the API, ATS_Control and this mod on each; the guest made to own none (`test_dlc {owned: "None"}`) at its menu.
+
+| Check | Seen |
+|---|---|
+| Avatars out of a session, owning none | Frog and Bat hidden (17 offered of 19), the saved `race:Frog` shown as the default (`race:Beaver`); the picker's Frog refused ("not offered here"), Harpy picked |
+| `test_dlc` | `All` accepted (this account owns both: the refusal of a DLC not owned could not be shown) |
+| A join from the guest's own world map | Watched every 0.25 s: the host's DLCs known from 2.5 s while still on `MCP Test 2`, **not answered** (covering false, Frogs and Bats false) until the session profile at 5.0 s, then both true; no downgrade popup; into the host's settlement at 11.5 s |
+| Avatars in the session | The guest (owning none) offered all 19, its `race:Frog` shown on both games, the host's `race:Bat` on both. The host made to own none for a moment: the guest's Frog showed there as the default (`race:Lizard`), its own Bat as `race:Beaver`; back to both, back to Frog and Bat |
+| Leaving | The guest's real DLCs restored first (a profile load with fewer is the game's downgrade), then left: back on `MCP Test 2`, the cover off, no downgrade popup, the session's folder gone, and its six save files byte for byte as before the join |
+
+Found on the way: the `avatar` tool's `{pick}` reported "the Multiplayer screen is not made" after a pick that went through (`?? ` on `PressAvatar`'s null for success), and the screen's `choices` counted the hidden portraits: both fixed after the run, compiled, not run.
+
+Not checked: the game's new-DLC popup itself in the old window (this test profile had both DLCs seen already; the check above is that nothing answers there), a host that owns fewer DLCs than its guest through a whole session, the session list's host avatar.
+
 
 ## 2026-12-01 — H-04 (the TOTS mod's backlog): the harness from UNITY_BUILD_MCP's ats branch
 
