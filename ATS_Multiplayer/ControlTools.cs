@@ -68,7 +68,8 @@ internal static class ControlTools
                     ["setting"] = Configs.Avatar,
                     ["screen"] = MenuDoor.Instance?.Popup?.AvatarReport(),
                     ["players"] = Session.Instance.Players().Select(p => $"{p.Name}: {Avatars.KeyOf(p)}").ToList(),
-                    ["choices"] = Avatars.All.Select(c => $"{c.Key} ({c.Name})").ToList(),
+                    ["choices"] = Avatars.Offered.Select(c => $"{c.Key} ({c.Name})").ToList(),
+                    ["hidden"] = Avatars.All.Where(c => !Avatars.Allowed(c)).Select(c => $"{c.Key} ({c.Dlc})").ToList(),
                 });
             });
 

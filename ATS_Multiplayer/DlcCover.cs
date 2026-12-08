@@ -62,7 +62,16 @@ internal static class DlcCover
         }
     }
 
-    private static IEnumerable<DLCType> Each => new[] { DLCType.Frogs, DLCType.Bats };
+    private static readonly DLCType[] Each = { DLCType.Frogs, DLCType.Bats };
+
+    /// <summary>The DLCs this game shows now: the host's on the session profile, else its own (what the game's check answers).</summary>
+    public static DLCType Shown => Covering ? Host.Value : Owned;
+
+    /// <summary>
+    /// Whether this game may show <paramref name="dlc"/>'s content now, for this mod's own use of the game's art (P-07's
+    /// avatars): as the game's own check would answer, without needing the profile's services.
+    /// </summary>
+    public static bool Has(DLCType dlc) => dlc == DLCType.None || (Shown & dlc) == dlc;
 
     /// <summary>A guest has the host's snapshot: from now on the host's DLCs are this game's.</summary>
     public static void Begin(DLCType host)

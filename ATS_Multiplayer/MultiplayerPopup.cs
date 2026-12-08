@@ -402,7 +402,7 @@ internal class MultiplayerPopup : Popup
         m_NameCaption.text = Words.Get(Words.AvatarCaption, avatar?.Name ?? "-");
         m_Avatar.sprite = avatar?.Sprite;
         m_Avatar.enabled = avatar != null;
-        m_AvatarButton.interactable = Avatars.All.Count > 0;
+        m_AvatarButton.interactable = Avatars.Offered.Count > 0;
         m_HostCaption.text = Words.Get(steam ? Words.HostCaptionSteam : Words.HostCaption);
         m_JoinCaption.text = Words.Get(steam ? Words.JoinCaptionSteam : Words.JoinCaption);
         m_PasswordCaption.text = Words.Get(Words.PasswordCaption);
@@ -468,10 +468,12 @@ internal class MultiplayerPopup : Popup
             BuildPicker();
         }
 
+        // A DLC's portrait only where its check says yes (docs/DLC.md): the session or the profile may have changed since
         string current = Avatars.Local(LocalActor());
-        foreach ((string key, Outline mark, Button _) in m_PickerChoices)
+        foreach ((string key, Outline mark, Button button) in m_PickerChoices)
         {
             mark.enabled = key == current;
+            button.gameObject.SetActive(Avatars.Find(key) != null);
         }
 
         m_Picker.SetActive(true);
@@ -574,6 +576,11 @@ internal class MultiplayerPopup : Popup
         if (choice.button == null)
         {
             return $"no avatar {key}";
+        }
+
+        if (!choice.button.gameObject.activeInHierarchy)
+        {
+            return $"avatar {key} is not offered here (a DLC this game may not show)";
         }
 
         choice.button.onClick.Invoke();

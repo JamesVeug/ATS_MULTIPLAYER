@@ -19,6 +19,7 @@ The DLC cover (`ATS_Multiplayer/DlcCover.cs`, W-06 in `BACKLOG.md`):
 - The cover answers only while the game is on the session profile (`DlcCover.Covering`): the host's DLCs arrive with its snapshot (`SessionSyncService`, `DlcCover.Begin`) while the player's own profile is still up, and are not answered there. The cover ends before the game goes back to the player's own profile (`SessionProfile`, `Session`: `DlcCover.End`), on every way out of a session (leave, kick, the host closing it, a lost connection). (Until 2026-12-08 it answered from the snapshot on: a join from the world map showed the player's own world map and menu with the host's DLCs for a few seconds, where the game's new-DLC popup could mark a DLC as seen in the player's own progress, written if they quit in those seconds.)
 - While covered, the guest's game is on the session profile, which is never saved: nothing of the host's DLC is written into the player's own saves, and the session profile's folder is deleted on the way out.
 - A DLC only the guest owns is hidden for the session too: the session shows the host's game as the host has it.
+- This mod's own use of the game's art follows the same check (`DlcCover.Has`): P-07's avatars offer and show a DLC species' portrait only where the game's DLC check says yes, the player's own DLCs out of a session and the host's in one; elsewhere a player has the default avatar of the species allowed. (Until 2026-12-08 every species was offered to every player, on the main menu out of any session.)
 
 ## The rule for new work
 
