@@ -20,7 +20,7 @@ The items are in the order to do them. Each is about one session's work and ends
 | Picks (2026-12-01) | Who chooses the cornerstones, blueprints, newcomers and orders is the host's setting, a dropdown: a majority vote (the host's vote breaks a tie, closed when everyone has voted or when the host closes it early), only the host, or anyone (the first choice stands). (It was: always voted, 2026-11-30.) |
 | Not voted | Glade event decisions and trader deals are ordinary actions: any player does them and the host applies the first. |
 | Seeing each other | The player list, and each player's pointer with their name on the world map and in the settlement. Action notices and chat are not in the milestone. |
-| DLC | The host's DLC covers its guests for the session, if the game can show DLC content to a player who does not own it; if it cannot, the join is refused for a missing DLC. |
+| DLC | The host's DLC covers its guests for the session, if the game can show DLC content to a player who does not own it; if it cannot, the join is refused for a missing DLC. Eremite Games have no objection, provided the DLC is never accessed outside a session whose host bought it (`docs/DLC.md`, 2026-12-08). |
 | Default connection (2026-12-01) | Steam for players whenever Steam runs in their game; the host's address otherwise (a copy from another store) and for the tests here. The Multiplayer screen changes it at once. (It was my assumption: Address until a join over Steam has been seen.) No release before Q-02 has seen a join over Steam. |
 
 ## Assumptions (mine: say so to change one)

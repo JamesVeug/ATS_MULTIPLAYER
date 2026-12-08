@@ -105,6 +105,7 @@ mp_quit
 
 ## Rules
 
+- **A DLC is lent only by the host that bought it, and only inside its session.** Eremite Games have no objection to the host's DLCs being experienced by every player in a session, provided a DLC is never accessed outside such a session (their message, `docs/DLC.md`). Nothing may unlock, keep or show a DLC on a player's own profile, outside a session, or that the host does not own.
 - **The player's own profile is never written by a session.** A guest's game shows the host's world through the session profile only; anything that would save, unlock or start something from a guest's game is refused or goes nowhere. Keep every new feature inside that: only the host writes saves.
 - The host decides. The world map is the host's to control; a guest's game changes nothing and is told why.
 - Do nothing heavy while the game starts: build UI and do slow work once `GameState.Current` is `Menu` or `WorldMap`. The game's start is a race of its own: with the API mod the menu loads again while the profile loads, and when the profile finishes after the first menu's objects are destroyed, their callbacks throw and the game shows "Loading Error" (seen 2026-11-30 three starts in a row, with and without this mod, the desktop locked). The harness's plugin guards against it (ATS_Control's `StartupGuard`); a player without the harness has no guard, and the fix belongs in the API mod.

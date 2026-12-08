@@ -6,7 +6,7 @@ A BepInEx 5 mod, early work in progress. The aim: one settlement that every play
 
 ## Trying it
 
-Everyone needs the same version of the game, of this mod and of every other mod: a guest whose mods differ is told which ones and cannot join. The DLCs are the host's: a guest who does not own one sees it in the host's world for as long as they play together.
+Everyone needs the same version of the game, of this mod and of every other mod: a guest whose mods differ is told which ones and cannot join. The DLCs are the host's: a guest who does not own one sees it in the host's world for as long as they play together, and never outside that session (Eremite Games' word on this: [docs/DLC.md](docs/DLC.md)).
 
 1. Start the game. The main menu has a **Multiplayer** card beside Play. In its screen, **Picture** (beside your name) lets you pick the picture the others see beside your name: one of the game's species or traders.
 2. **The host** presses it, types a name, presses **Host** and tells the others the address the screen shows (the host's address on the network, with the port, like `192.168.1.20:7777`). The host's game goes to its world map. Over the internet the host's router must forward that port (UDP) to the host's computer, and the others use the host's public address.

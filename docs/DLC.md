@@ -1,0 +1,25 @@
+# DLCs in a session
+
+## Eremite Games' word
+
+A message from the Eremite Games team about sharing DLCs through multiplayer, received by the author and recorded here on 2026-12-08:
+
+> While we cannot endorse any particular modding project, and we don't know the details of your development, I can say that our team has no objection to multiplayer mods allowing DLC to be experienced by all players during a multiplayer session if the host of that multiplayer session has purchased the DLC, provided that the DLC is not in any way accessed outside of those multiplayer sessions where the host has purchased the DLC.
+
+It is not an endorsement of this mod. It allows one thing, under one condition:
+
+- **Allowed:** every player in a session experiences the DLCs **the host has purchased**, during that session.
+- **Condition:** a DLC is **never accessed outside** such a session: not before a join, not after a leave, not on a player's own profile, and never a DLC the host does not own.
+
+## How the mod keeps to it
+
+The DLC cover (`ATS_Multiplayer/DlcCover.cs`, W-06 in `BACKLOG.md`):
+
+- The DLCs lent are the host's own: the host's game reads them from its store (`DLCsService`/the platform's answer) and sends them in the join snapshot. A guest's game answers the game's DLC check (`DLCsService.HasDLC`) with exactly those, no more.
+- The cover starts when the guest has the host's snapshot (`SessionSyncService`, `DlcCover.Begin`) and ends before the game goes back to the player's own profile (`SessionProfile`, `Session`: `DlcCover.End`), on every way out of a session (leave, kick, the host closing it, a lost connection).
+- While covered, the guest's game is on the session profile, which is never saved: nothing of the host's DLC is written into the player's own saves, and the session profile's folder is deleted on the way out.
+- A DLC only the guest owns is hidden for the session too: the session shows the host's game as the host has it.
+
+## The rule for new work
+
+Any change that touches DLC ownership must keep both halves: lend only what the host owns, and only while the guest is in that host's session. Nothing may unlock, keep or show a DLC on a player's own profile, outside a session, or from a host that does not own it. Test aids included: `test_dlc` exists to make a copy own **fewer** DLCs than it does (as of 2026-12-08 its `owned` still accepts more than the store owns, in or out of a session: to be limited to what the copy really owns).
