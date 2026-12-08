@@ -16,7 +16,7 @@ namespace ATS_Multiplayer;
 /// (<c>BasePlatformService.VerifyDLCs</c>, Steam's <c>BIsDlcInstalled</c>). Every check of it goes through
 /// <c>DLCsService.HasDLC</c>: races, buildings, biomes, effects, goals, capital upgrades, menu skins.
 ///
-/// So a guest's game answers that check with the host's DLCs from the host's snapshot until it is back on its own profile:
+/// So a guest's game answers that check with the host's DLCs while it is on the session profile, from the host's snapshot:
 /// the host's world shows as the host has it, a DLC only the guest owns is hidden too, and the session profile's load does
 /// not take the host's DLCs for a downgrade (<c>DLCsService.CheckForDowngrade</c>: a popup that waits for the player, then
 /// marks the saves as old). Nothing is kept: the session profile is never saved and its folder is deleted on the way out.
@@ -29,8 +29,14 @@ internal static class DlcCover
     /// <summary>TEST AID (<c>test_dlc</c>): false answers with this game's own DLCs even in a session.</summary>
     public static bool Enabled { get; set; } = true;
 
-    /// <summary>Whether the check is answered with the host's DLCs now.</summary>
-    public static bool Covering => Enabled && Host != null;
+    /// <summary>
+    /// Whether the check is answered with the host's DLCs now: only on the session profile, the host's world. The host's
+    /// snapshot comes while the player's own profile is still up (a join from the world map goes by the main menu first);
+    /// there the game's own DLCs answer, so nothing of the host's DLCs reaches the player's own profile (docs/DLC.md).
+    /// The profile service names the session profile before that profile's services load (<c>PerformLogout</c>), so its
+    /// load already sees the host's DLCs.
+    /// </summary>
+    public static bool Covering => Enabled && Host != null && SessionProfile.Active;
 
     /// <summary>The DLCs the store says this game owns (none until the platform has loaded).</summary>
     public static DLCType Owned
