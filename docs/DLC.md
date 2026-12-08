@@ -22,4 +22,4 @@ The DLC cover (`ATS_Multiplayer/DlcCover.cs`, W-06 in `BACKLOG.md`):
 
 ## The rule for new work
 
-Any change that touches DLC ownership must keep both halves: lend only what the host owns, and only while the guest is in that host's session. Nothing may unlock, keep or show a DLC on a player's own profile, outside a session, or from a host that does not own it. Test aids included: `test_dlc` exists to make a copy own **fewer** DLCs than it does (as of 2026-12-08 its `owned` still accepts more than the store owns, in or out of a session: to be limited to what the copy really owns).
+Any change that touches DLC ownership must keep both halves: lend only what the host owns, and only while the guest is in that host's session. Nothing may unlock, keep or show a DLC on a player's own profile, outside a session, or from a host that does not own it. Test aids included: `test_dlc` makes a copy own only **fewer** DLCs than it does, and refuses a DLC the copy's store does not own (`DlcCover.TestSetOwned`, since 2026-12-08).

@@ -120,7 +120,10 @@ internal static class DlcCover
 
     private static DLCType? s_RealOwned;
 
-    /// <summary>Makes this game's store answer as if it owned <paramref name="owned"/> (null: what it really owns).</summary>
+    /// <summary>
+    /// Makes this game's store answer as if it owned <paramref name="owned"/> (null: what it really owns), never more than
+    /// it really owns: a DLC is seen only inside a session whose host bought it (Eremite Games' condition, docs/DLC.md).
+    /// </summary>
     public static DLCType TestSetOwned(DLCType? owned)
     {
         if (GameState.Main?.AppServices?.PlatformService is not BasePlatformService platform || !((IService)platform).Loaded)
@@ -129,7 +132,13 @@ internal static class DlcCover
         }
 
         s_RealOwned ??= platform.ownedDLCs;
-        platform.ownedDLCs = owned ?? s_RealOwned.Value;
+        DLCType real = s_RealOwned.Value;
+        if (owned is { } asked && (asked & ~real & DLCType.All) != DLCType.None)
+        {
+            throw new InvalidOperationException($"this game really owns {Describe(real)}: the test aid only takes DLCs away, never adds {Describe(asked & ~real)} (docs/DLC.md)");
+        }
+
+        platform.ownedDLCs = owned ?? real;
         Plugin.Log.LogWarning($"[DLC] TEST: this game's store now says it owns {Describe(platform.ownedDLCs)} (really {Describe(s_RealOwned.Value)}).");
         return platform.ownedDLCs;
     }

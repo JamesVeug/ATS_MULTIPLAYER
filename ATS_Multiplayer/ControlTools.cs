@@ -457,7 +457,7 @@ internal static class ControlTools
                 report["scaleAfterKey"] = scaleAfterKey;
                 return Json(report);
             });
-        Add(addTool, "test_dlc", "TEST AID: both copies run on one Steam account, so they own the same DLCs. {owned: 'None' | 'Frogs' | 'Bats' | 'All'} makes this game's store answer as if it owned those ('real': what it owns), as the store's answer at start would; {cover: false} turns the host's DLC cover off on a guest (true: on again). Set it at the menu, on the player's own profile, and put it back before going home: the game's own profile load takes fewer DLCs than its profile had for a downgrade.", false,
+        Add(addTool, "test_dlc", "TEST AID: both copies run on one Steam account, so they own the same DLCs. {owned: 'None' | 'Frogs' | 'Bats' | 'All'} makes this game's store answer as if it owned those ('real': what it owns), as the store's answer at start would; only fewer than it really owns, never more (docs/DLC.md); {cover: false} turns the host's DLC cover off on a guest (true: on again). Set it at the menu, on the player's own profile, and put it back before going home: the game's own profile load takes fewer DLCs than its profile had for a downgrade.", false,
             "{\"type\":\"object\",\"properties\":{\"owned\":{\"type\":\"string\"},\"cover\":{\"type\":\"boolean\"}}}",
             args =>
             {
