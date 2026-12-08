@@ -676,6 +676,7 @@ internal static class ControlTools
             ["name"] = Configs.PlayerName, ["port"] = Configs.Port, ["playerId"] = Configs.PlayerId, ["joinAddress"] = Configs.JoinAddress,
             ["roomName"] = Configs.RoomName, ["joinRoom"] = Configs.JoinRoom, ["passwordSet"] = RoomPassword.IsSet, ["listSession"] = Configs.ListSession,
             ["connection"] = Configs.Connection, ["transport"] = TransportSwitch.UsingSteam ? Configs.ConnectionSteam : Configs.ConnectionAddress, ["steamRunning"] = TransportSwitch.SteamRunning,
+            ["modsTab"] = ModsTab.Report(),
         });
     }
 

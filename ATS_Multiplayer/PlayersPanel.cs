@@ -106,7 +106,8 @@ internal class PlayersPanel : MonoBehaviour
 
         m_Root.SetActive(true);
         float y = Pad;
-        m_Title.text = !session.IsHost ? "Multiplayer" : session.UsingSteam ? $"Multiplayer: you host room {session.RoomName}" : $"Multiplayer: you host at {session.RoomName}";
+        // The host's address is in the Players menu and the Multiplayer screen, not on screen while playing
+        m_Title.text = !session.IsHost ? "Multiplayer" : session.UsingSteam ? $"Multiplayer: you host room {session.RoomName}" : "Multiplayer: you host";
         // A long address wraps the title onto a second line: the rows go under it (U-05)
         float titleHeight = Mathf.Max(26f, m_Title.GetPreferredValues(m_Title.text, Width - 2f * Pad, 0f).y + 2f);
         ((RectTransform)m_Title.transform).sizeDelta = new Vector2(Width - 2f * Pad, titleHeight);
@@ -160,11 +161,7 @@ internal class PlayersPanel : MonoBehaviour
         ((RectTransform)m_Root.transform).sizeDelta = new Vector2(Width, y + Pad - 4f);
     }
 
-    private static string Ping(IPlayer player)
-    {
-        long ping = player.Properties?.Ping ?? -1;
-        return ping >= 0 ? $"{ping} ms" : "";
-    }
+    private static string Ping(IPlayer player) => Session.PingText(player) ?? "";
 
     /// <summary>Lays a text out under the last part: the new bottom.</summary>
     private static float Text(TMP_Text text, string value, float y)

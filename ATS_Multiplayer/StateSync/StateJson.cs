@@ -39,6 +39,16 @@ internal static class StateJson
         ReferenceLoopHandling = ReferenceLoopHandling.Ignore,
     };
 
+    /// <summary>
+    /// Members that are each player's own, never sent, written or checked: an order's <c>seen</c> is set by the views as
+    /// the player looks at it (the orders button's "new" mark and the new orders alert read it), so a guest keeps its own
+    /// and a new order comes to it unseen.
+    /// </summary>
+    private static readonly HashSet<(Type, string)> PlayersOwn = new()
+    {
+        (typeof(Eremite.Model.Orders.OrderState), nameof(Eremite.Model.Orders.OrderState.seen)),
+    };
+
     private sealed class KeyedResolver : DefaultContractResolver
     {
         protected override JsonProperty CreateProperty(MemberInfo member, MemberSerialization memberSerialization)
@@ -47,6 +57,11 @@ internal static class StateJson
             if (property.PropertyType != null && typeof(IDictionary).IsAssignableFrom(property.PropertyType))
             {
                 property.Converter = null;
+            }
+
+            if (member.DeclaringType != null && PlayersOwn.Contains((member.DeclaringType, member.Name)))
+            {
+                property.Ignored = true;
             }
 
             return property;

@@ -16,7 +16,7 @@ using UnityEngine;
 namespace ATS_Multiplayer;
 
 /// <summary>
-/// C-05: a guest's open panel shows what the host did for it. Most panels read their building's state only as they are
+/// C-05: a guest's open panel shows what the host did for it (since 2026-12-08 every game's: the host's and the other guests' too). Most panels read their building's state only as they are
 /// shown (a recipe's priority, limit and ingredients, a storage's toggles), and a guest's click changes nothing until
 /// the host's state comes back. So after the host has done a guest's request, the panel open on the guest is shown
 /// again for the same building or map object, as the game shows it when its object is clicked again: twice (the state
@@ -39,17 +39,27 @@ internal static class GuestPanels
 
     private static void OnAnswered(int request, bool done, string reason)
     {
-        if (!done)
+        if (done)
         {
-            return;
+            RedrawSoon();
         }
+    }
 
+    /// <summary>
+    /// The open panel shown again: on the next frame (the host sends what an action changed ahead of its answer:
+    /// <see cref="Services.StateSyncService.HostFlushNow"/>), and again twice for what the game finishes a moment later.
+    /// On every game in a session's settlement: the asker's, the other guests' and the host's (the user, 2026-12-08: a
+    /// guest's fuel switched off on the hearth did not show on the host's open panel).
+    /// </summary>
+    public static void RedrawSoon()
+    {
         float now = Time.unscaledTime;
+        s_RedrawAt.Add(now);
         s_RedrawAt.Add(now + 0.6f);
         s_RedrawAt.Add(now + 1.6f);
     }
 
-    /// <summary>Every frame on a guest (<see cref="ActionSyncService"/>).</summary>
+    /// <summary>Every frame (<see cref="ActionSyncService"/>).</summary>
     public static void Update()
     {
         if (s_RedrawAt.Count == 0)
@@ -58,7 +68,7 @@ internal static class GuestPanels
         }
 
         float now = Time.unscaledTime;
-        if (s_RedrawAt.RemoveAll(t => t <= now) > 0 && GuestSimulation.Off)
+        if (s_RedrawAt.RemoveAll(t => t <= now) > 0 && GameState.Current == GameState.Phase.Game && Session.Instance != null && Session.Instance.InRoom)
         {
             Redraw();
         }

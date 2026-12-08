@@ -2,6 +2,32 @@
 
 What has been seen working in the running game, newest first. Two copies on one machine through the ATS_MCP harness unless a run says otherwise (`CLAUDE.md`, Testing a change).
 
+## 2026-12-08: the user's bug list (B-01)
+
+Game 1.11.5R, mod 0.1.0, Direct transport, 127.0.0.1:7777. Host instance 2 on `MCP Test Tutorial`, guest instance 3 on `MCP Test 2`, the API, ATS_Control and this mod on each. Three builds: the first run continued the host's saved Royal Woodlands settlement (Picks: anyone), the second abandoned it to look at the world map, the third looked at the Mods tab and nothing else.
+
+| Check | Seen |
+|---|---|
+| The guest's hard lock | No "Stack empty" thrown in the guest's log through the run (one villager's brain restored in part, logged); the pointer's update never failed (`pointerFailures` 0), the camera and building clicks kept working |
+| Ping | "<1 ms" for the guest on both games' panels (it was 0 ms) |
+| The host's address | Gone from the panel's title; the Players menu shows "Others join at 192.168.68.108:7777" and Copy the address |
+| Workers | A guest's assign shown on the guest 0.63 s after the click (the host's `actionFlushes` 1: the parts sent before its answer) |
+| A guest's cornerstone pick (anyone) | The guest's window closed ("closed (chosen)"); "Guest chose Family Gratitude as the cornerstone." on the host |
+| Newcomers | A guest's pick closed the host's own window (the game's); the host's pick closed the guest's ("newcomers: closed (chosen)") |
+| Blueprints | Two picks waiting (`reputation.add 2`): the guest's pick moved its open window to the next one ("446: Herb Garden, Trapper's Camp, Fishing Hut", refreshed 1); the host's last pick closed the guest's window |
+| Orders' unseen mark | Each game keeps its own (`IsAnyOrderUnseen` true on both); the checks pass with `seen` left out |
+| A deposit selected and let go | The guest's Slickshell Broodmother shown on the host at [51,66,1,1]; the panel hidden on the guest → none on the host |
+| A Harvester Camp's plan | Shown on the host with its entrance arrow; the guest's deposit markers lit 4 deposits (its `AvailableDeposits` filled from the opened glades) |
+| Your Name changed in the session | "Guesty McGuestface" in the host's players list 3 s after the typing stopped; named back |
+| A guest's click on a field (world map) | Refused with the notice; no embark screen |
+| The host's field on the guest | The host opened (-2,0,2): the guest's highlight on (-2,0,2), its Embark `CanInteract` false, difficulty, town name and dice not interactable; the host's Embark true |
+| Pointers unfocused | The guest's window without focus drew the host's pointer |
+| The Mods tab | Avatar a dropdown labelled "Avatar" (screenshot), 7 number components taken off the text rows, no "200" in an empty field, Your Name takes 24 characters |
+
+Found on the way: the Avatar dropdown's label read "Resolution" (the copied row's localization text, destroyed late by the API) and an empty Room Name showed the Twitch row's "200": both fixed and seen in the third build. A pointer's avatar drew a white square after a scene change: fixed, compiled and deployed, not looked at.
+
+Not checked: the Stonetooth burrow's idle marker (the event finished before a look), a fuel toggled by a guest with the host's panel open, the moved building's and the ghost's rotation on the other game, the harvest circle's glide by eye, a new order's alert on the guest, the Tales of the Shire mod built on the submodule's change, the API branch's change (not compiled here).
+
 ## 2026-12-08: DLCs only inside the session whose host bought them (`docs/DLC.md`)
 
 Eremite Games' condition: a DLC is never accessed outside a multiplayer session whose host bought it. Three changes checked: the cover answers only on the session profile, `test_dlc` only takes DLCs away, the avatars offer and show a DLC species only where the DLC check says yes. Host instance 2 on `MCP Test Tutorial` (its settlement, owning both DLCs), guest instance 3 on `MCP Test 2` (both DLCs already marked seen in its progress), the API, ATS_Control and this mod on each; the guest made to own none (`test_dlc {owned: "None"}`) at its menu.

@@ -463,6 +463,8 @@ internal static partial class GuestActions
         ["refused"] = s_Refused.ToDictionary(p => p.Key, p => (object)p.Value),
         ["host"] = Session.Instance?.Actions?.Report(),
         ["ghosts"] = GuestGhosts.Report(),
+        ["pickWindows"] = PickPopups.Report(),
+        ["pointerFailures"] = Patches.GuestObjects_Patches.PointerFailures,
         ["batched"] = GuestBatch.Report(),
         ["panels"] = GuestPanels.Report(),
     };

@@ -175,8 +175,9 @@ internal static class GuestObjects
                 Fail($"show the upgrade or expedition of building {building.id}", e);
             }
 
-            // The marker over a building with no workers is redrawn by the game as its workers change, which a guest never does
-            if (onScreen is ProductionBuilding production && (was.Sleeping != building.isSleeping || !SameWorkers(was.Workers, production.Workers)))
+            // The marker over a building with no workers is redrawn by the game as its workers change, which a guest never does;
+            // a glade event's also as its investigation starts and ends (the user, 2026-12-08: a burrow's marker stayed)
+            if (onScreen is ProductionBuilding production && (onScreen is Relic || was.Sleeping != building.isSleeping || !SameWorkers(was.Workers, production.Workers)))
             {
                 try
                 {
@@ -447,28 +448,48 @@ internal static class GuestObjects
             }
         }
 
-        // Deposits, lakes and springs made available (in an opened glade): shown as the game's unlocking shows them
+        // Deposits, lakes and springs made available (in an opened glade): shown as the game's unlocking shows them, and put
+        // in the service's lists of available ones (the camps' markers and range read them; the game's unlock runs from the
+        // glade's event, whose service listeners a guest's view events leave out)
         foreach (KeyValuePair<Vector2Int, ResourceDeposit> pair in deposits.Deposits)
         {
-            if (pair.Value.State.isAvailable && !before.DepositsAvailable.Contains(pair.Key))
+            if (!pair.Value.State.isAvailable)
+            {
+                continue;
+            }
+
+            bool listed = AddAvailable(deposits.AvailableDeposits, pair.Value.Model.GoodName, pair.Value);
+            if (listed || !before.DepositsAvailable.Contains(pair.Key))
             {
                 pair.Value.View.ShowAvailable(isAvailable: true);
                 Unlocked++;
             }
         }
 
-        foreach (KeyValuePair<Vector2Int, Lake> pair in ((LakesService)Services.LakesService).Lakes)
+        foreach (KeyValuePair<Vector2Int, Lake> pair in lakes.Lakes)
         {
-            if (pair.Value.State.isAvailable && !before.LakesAvailable.Contains(pair.Key))
+            if (!pair.Value.State.isAvailable)
+            {
+                continue;
+            }
+
+            bool listed = AddAvailable(lakes.AvailableLakes, pair.Value.Model.GoodName, pair.Value);
+            if (listed || !before.LakesAvailable.Contains(pair.Key))
             {
                 pair.Value.View.ShowAvailable(isAvailable: true);
                 Unlocked++;
             }
         }
 
-        foreach (KeyValuePair<Vector2Int, Spring> pair in ((SpringsService)Services.SpringsService).Springs)
+        foreach (KeyValuePair<Vector2Int, Spring> pair in springs.Springs)
         {
-            if (pair.Value.State.isAvailable && !before.SpringsAvailable.Contains(pair.Key))
+            if (!pair.Value.State.isAvailable)
+            {
+                continue;
+            }
+
+            bool listed = AddAvailable(springs.AvailableSprings, pair.Value.Model.WaterType, pair.Value);
+            if (listed || !before.SpringsAvailable.Contains(pair.Key))
             {
                 pair.Value.View.ShowAvailable(isAvailable: true);
                 Unlocked++;
@@ -484,6 +505,24 @@ internal static class GuestObjects
                 ShowGladeOpened(glade);
             }
         }
+    }
+
+    /// <summary>Puts a map object in its service's list of available ones by its good; true when it was not there.</summary>
+    private static bool AddAvailable<T>(Dictionary<string, List<T>> available, string key, T item)
+    {
+        if (!available.TryGetValue(key, out List<T> list))
+        {
+            list = new List<T>();
+            available.Add(key, list);
+        }
+
+        if (list.Contains(item))
+        {
+            return false;
+        }
+
+        list.Add(item);
+        return true;
     }
 
     private static void RemoveMapObject(string what, GameObject gameObject, Action unregister)
@@ -622,17 +661,33 @@ internal static class GuestObjects
             brain.stack.Push(tasks[i]);
         }
 
-        try
+        // Each task's state injected as the game's load does (from the top), every one tried: when one fails (what it names
+        // has not come with its part yet: a tree, a deposit) the brain keeps the tasks under the lowest that failed, never
+        // an empty stack the game's views would read the top of (the user, 2026-12-08: a panel's worker slot threw on a guest)
+        ActorTaskState[] states = state.tasksStack.ToArray();
+        Exception failure = null;
+        int lowestFailed = -1;
+        for (int i = 0; i < tasks.Count; i++)
         {
-            for (int i = 0; i < brain.stack.Count; i++)
+            try
             {
-                brain.stack.ElementAt(i).InjectState(state.tasksStack.ElementAt(i));
+                tasks[i].InjectState(states[i]);
+            }
+            catch (Exception e)
+            {
+                failure ??= e;
+                lowestFailed = i;
             }
         }
-        catch
+
+        if (failure != null)
         {
-            brain.stack.Clear();
-            throw;
+            for (int i = 0; i <= lowestFailed && brain.stack.Count > 0; i++)
+            {
+                brain.stack.Pop()?.Dispose();
+            }
+
+            throw failure;
         }
 
         BrainsRefreshed++;

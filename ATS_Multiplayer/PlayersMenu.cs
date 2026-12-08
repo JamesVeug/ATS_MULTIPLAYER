@@ -39,6 +39,8 @@ internal class PlayersMenu : Popup
     private Button m_Close;
     private Button m_PanelToggle;
     private Button m_Invite;
+    private TMP_Text m_Address;
+    private Button m_CopyAddress;
     private TMP_Text m_Title;
     private TMP_Text m_Notice;
     private TMP_FontAsset m_NameFont;
@@ -234,6 +236,18 @@ internal class PlayersMenu : Popup
         m_Title.text = "Players";
         m_Title.transform.SetSiblingIndex(m_Close.transform.GetSiblingIndex());
 
+        // The host: where the others join (its address, or its Steam room), here rather than on the corner list
+        m_Address = Text("Address", label.font, 18f, Ink, 0f);
+        m_Address.alignment = TextAlignmentOptions.Center;
+        m_CopyAddress = MakeButton("CopyAddress", "Copy the address", () =>
+        {
+            GUIUtility.systemCopyBuffer = Session.Instance?.RoomName ?? "";
+            Session.Tell("Copied: paste it to the other players.");
+            Refresh();
+        });
+        m_CopyAddress.gameObject.AddComponent<LayoutElement>().preferredHeight = 46f;
+        m_CopyAddress.transform.SetParent(m_Main, false);
+
         m_Notice = Text("Notice", label.font, 17f, Faint, 0f);
         m_Notice.alignment = TextAlignmentOptions.Center;
 
@@ -420,6 +434,17 @@ internal class PlayersMenu : Popup
         }
 
         int sibling = m_Title.transform.GetSiblingIndex() + 1;
+        bool hosting = session.IsHost && !string.IsNullOrEmpty(session.RoomName);
+        m_Address.gameObject.SetActive(hosting);
+        m_CopyAddress.gameObject.SetActive(hosting);
+        if (hosting)
+        {
+            m_Address.text = session.UsingSteam ? $"Your room on Steam: {session.RoomName}" : $"Others join at {session.RoomName}";
+            SetLabel(m_CopyAddress, session.UsingSteam ? "Copy the room's name" : "Copy the address");
+            m_Address.transform.SetSiblingIndex(sibling++);
+            m_CopyAddress.transform.SetSiblingIndex(sibling++);
+        }
+
         float now = Time.realtimeSinceStartup;
         for (int i = 0; i < m_Rows.Count; i++)
         {
@@ -485,10 +510,9 @@ internal class PlayersMenu : Popup
             parts.Add("in for " + Duration(now - entry.JoinedAt));
         }
 
-        long ping = player.Properties?.Ping ?? -1;
-        if (!player.IsHost && ping >= 0)
+        if (!player.IsHost && Session.PingText(player) is { } ping)
         {
-            parts.Add($"{ping} ms");
+            parts.Add(ping);
         }
 
         return string.Join("  ·  ", parts);

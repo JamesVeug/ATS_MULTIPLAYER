@@ -34,6 +34,8 @@ internal class PointerSyncService : ANetworkService
 
     private const byte Layout = 1;
     private const float SendEvery = 0.2f;
+    /// <summary>While this player's harvest circle or plan follows the pointer (P-03).</summary>
+    private const float SendFollowingEvery = 0.1f;
     private const float KeepAliveEvery = 1f;
     private const float StaleAfter = 2f;
 
@@ -147,8 +149,15 @@ internal class PointerSyncService : ANetworkService
     public Vector3? TestPosition { get; set; }
 
     /// <summary>Where this game's pointer is now, and the settlement's key.</summary>
-    private (Where where, Vector3 position, string key) Local()
+    private (Where where, Vector3 position, string key) Local() => Place(focusedOnly: true);
+
+    /// <summary>
+    /// Where this game is and its pointer: the pointer only while the window has the focus when <paramref name="focusedOnly"/>
+    /// (an unfocused game's mouse is elsewhere); the others' pointers are drawn wherever this game is, focused or not.
+    /// </summary>
+    private (Where where, Vector3 position, string key) Place(bool focusedOnly)
     {
+        bool focused = !focusedOnly || Application.isFocused || TestPosition.HasValue;
         if (GameState.Current == GameState.Phase.WorldMap)
         {
             IWorldServices world = WorldController.Instance?.WorldServices;
@@ -158,14 +167,14 @@ internal class PointerSyncService : ANetworkService
             }
 
             WatchCapital(world);
-            return m_InCapital || !(Application.isFocused || TestPosition.HasValue) ? (Where.Hidden, default, "")
+            return m_InCapital || !focused ? (Where.Hidden, default, "")
                 : (Where.WorldMap, TestPosition ?? world.WorldInputService.PointerPosition.Value, "");
         }
 
         if (GameState.Current == GameState.Phase.Game && SettlementSyncService.SettlementKey() is { } key)
         {
             IGameServices game = GameController.Instance.GameServices;
-            return !(Application.isFocused || TestPosition.HasValue) ? (Where.Hidden, default, "")
+            return !focused ? (Where.Hidden, default, "")
                 : (Where.Settlement, TestPosition ?? game.GameInputService.PointerPositionUnclamped.Value, key);
         }
 
@@ -214,7 +223,7 @@ internal class PointerSyncService : ANetworkService
             return;
         }
 
-        m_NextSend = now + SendEvery;
+        m_NextSend = now + (m_LastActivity.Follows ? SendFollowingEvery : SendEvery);
         int[] others = m_RealtimeLayer.ActivePlayers.Where(p => !p.IsLocal).Select(p => p.ActorID).ToArray();
         if (others.Length == 0)
         {
@@ -335,7 +344,7 @@ internal class PointerSyncService : ANetworkService
             m_Remotes.Remove(gone);
         }
 
-        (Where here, _, string key) = Local();
+        (Where here, _, string key) = Place(focusedOnly: false);
         Camera camera = GameState.Main?.AppServices?.BlackboardService?.MainCamera.Value;
         Canvas canvas = PointerCanvas();
         float now = Time.realtimeSinceStartup;
@@ -371,7 +380,7 @@ internal class PointerSyncService : ANetworkService
             remote.Label.text = remote.Name;
             // P-07: the player's avatar as they told it
             string avatar = Avatars.KeyOfActor(pair.Key);
-            if (avatar != remote.AvatarKey && remote.Avatar != null)
+            if (remote.Avatar != null && avatar != remote.AvatarKey)
             {
                 remote.AvatarKey = avatar;
                 remote.Avatar.sprite = Avatars.SpriteOf(avatar);
@@ -577,7 +586,9 @@ internal class PointerSyncService : ANetworkService
         avatarRect.sizeDelta = new Vector2(30f, 30f);
         avatar.preserveAspect = true;
         avatar.raycastTarget = false;
+        avatar.enabled = false; // until the player's avatar is known
         remote.Avatar = avatar;
+        remote.AvatarKey = null; // a marker made again (each scene has its own canvas) takes the picture again
         TextMeshProUGUI label = text.AddComponent<TextMeshProUGUI>();
         label.font = m_NameFont;
         label.fontSize = 22f;

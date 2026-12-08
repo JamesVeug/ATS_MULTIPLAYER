@@ -28,7 +28,7 @@ internal static class TestCall
         "'panel' (name: a UI component's full type name; the first active one ({includeInactive: true}: or not), or the one whose fields match {match: {'state.model': '...'}}) | " +
         "'lake' | 'deposit' | 'tree' (by x, y), id, x, y, name, match, method, args}. Each argument by its parameter's type: a number, bool or string " +
         "(an enum by name), {good, amount}, {effect: name}, {recipe: model} (of building id), {ingredient: good, recipe, set?} (of building id), {delivery: good} " +
-        "(of building id), {building: id}, {deposit: [x, y]}, {lake: [x, y]}, {institutionRecipe: index}; C-13: {path: 'a.b.0'} (a member of the target by fields, " +
+        "(of building id), {building: id}, {deposit: [x, y]}, {lake: [x, y]}, {institutionRecipe: index}, {newcomers: true} (the newcomers waiting), {cubic: [x, y, z]} (a world map field, on the world map); C-13: {path: 'a.b.0'} (a member of the target by fields, " +
         "properties, list places and dictionary keys), {race: name}, {currency: name}, {altarEffect: name}, {category: name}, {picker: [good names]} (an upgrade's " +
         "goods picker), null. {method: 'read', args: [path]} returns that member of the target instead of calling anything. Returns what the method returned; " +
         "on a guest see guest_actions for what was asked.";
@@ -218,6 +218,21 @@ internal static class TestCall
             if (special["category"] != null)
             {
                 return Eremite.GameMB.Settings.GetBuildingCategory(special.Value<string>("category"));
+            }
+
+            // The newcomers waiting (the newcomers window's Show takes them)
+            if (special["newcomers"] != null)
+            {
+                return Services.NewcomersService.GetCurrentNewcomers();
+            }
+
+            // A world map field by its cubic position (the world map's own click passes it so)
+            if (special["cubic"] is JArray cubic)
+            {
+                Vector3Int position = new(cubic.Value<int>(0), cubic.Value<int>(1), cubic.Value<int>(2));
+                return type == typeof(Eremite.WorldMap.WorldField)
+                    ? Eremite.Controller.WorldController.Instance.WorldServices.WorldMapService.GetField(position)
+                    : position;
             }
 
             if (special["picker"] is JArray picked)
