@@ -19,7 +19,7 @@ namespace ATS_Multiplayer.Services;
 /// ten seconds; the time as seconds in, so no two clocks need agree.</para>
 /// <para>The host's removal is the shared network code's <see cref="KickPlayerNetworkEvent"/>, sent by the host to every
 /// guest: the removed guest's game leaves the room and goes home to its own profile with the reason (<see cref="Session.Removed"/>);
-/// the others are told. A guest's game leaves by itself, as the Tales of the Shire mod's does: neither transport can force
+/// the others are told. A guest's game leaves by itself: neither transport can force
 /// a game out, and a game that stays is logged on the host after ten seconds.</para>
 /// </summary>
 internal class RosterService : ANetworkService

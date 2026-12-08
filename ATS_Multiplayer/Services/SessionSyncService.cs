@@ -14,7 +14,7 @@ using UnityEngine;
 namespace ATS_Multiplayer.Services;
 
 /// <summary>
-/// The join handshake, by the shared framework's rule (the Tales of the Shire mod's SyncPacketService is the same steps):
+/// The join handshake, by the network library's rule:
 /// <list type="number">
 /// <item>A guest parks every incoming packet from the moment it joins the room.</item>
 /// <item>It asks the host for the snapshot, with its mod and game versions: the host refuses another build.</item>

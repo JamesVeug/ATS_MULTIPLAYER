@@ -11,7 +11,7 @@ using UnityEngine;
 namespace ATS_Multiplayer;
 
 /// <summary>
-/// W-06: what a game is built from, compared at a join (the Tales of the Shire mod's BuildIdentity, the same rule). Two
+/// W-06: what a game is built from, compared at a join. Two
 /// games that differ desync silently, so the host refuses a guest whose build differs, and a guest refuses a host whose
 /// snapshot says the same.
 /// <list type="bullet">

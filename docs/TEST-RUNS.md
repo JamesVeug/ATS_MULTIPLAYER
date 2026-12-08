@@ -26,7 +26,7 @@ Game 1.11.5R, mod 0.1.0, Direct transport, 127.0.0.1:7777. Host instance 2 on `M
 
 Found on the way: the Avatar dropdown's label read "Resolution" (the copied row's localization text, destroyed late by the API) and an empty Room Name showed the Twitch row's "200": both fixed and seen in the third build. A pointer's avatar drew a white square after a scene change: fixed, compiled and deployed, not looked at.
 
-Not checked: the Stonetooth burrow's idle marker (the event finished before a look), a fuel toggled by a guest with the host's panel open, the moved building's and the ghost's rotation on the other game, the harvest circle's glide by eye, a new order's alert on the guest, the Tales of the Shire mod built on the submodule's change, the API branch's change (not compiled here).
+Not checked: the Stonetooth burrow's idle marker (the event finished before a look), a fuel toggled by a guest with the host's panel open, the moved building's and the ghost's rotation on the other game, the harvest circle's glide by eye, a new order's alert on the guest, the API branch's change (not compiled here).
 
 ## 2026-12-08: DLCs only inside the session whose host bought them (`docs/DLC.md`)
 

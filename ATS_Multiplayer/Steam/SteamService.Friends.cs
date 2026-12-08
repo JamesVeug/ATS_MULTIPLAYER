@@ -8,8 +8,7 @@ using Steamworks;
 namespace ATS_Multiplayer.Steam;
 
 /// <summary>
-/// N-03, Steam friends: inviting friends to the room, and joining a friend's room from Steam. The same design as the Tales of
-/// the Shire mod's (its <c>SteamService.Friends.cs</c>, on another Steam wrapper), through the shared
+/// N-03, Steam friends: inviting friends to the room, and joining a friend's room from Steam, through the network library's
 /// <see cref="IFriendInvites"/>. A second Steam account has never run it: one computer has one account (Q-02).
 /// <list type="bullet">
 /// <item>While this game is in a room on Steam (hosting or joined), its rich presence says <c>connect</c> =

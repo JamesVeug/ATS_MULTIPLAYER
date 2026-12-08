@@ -9,8 +9,7 @@ namespace ATS_Multiplayer.Steam;
 
 /// <summary>
 /// N-01: the shared host-relay protocol (<see cref="HostRelayService"/>) over Steam, on the Steamworks.NET the game ships and
-/// starts itself (its <c>SteamManager</c>, whose Update runs Steam's callbacks every frame). The same shape as the Tales of
-/// the Shire mod's Steam layer (which is on another Steam wrapper):
+/// starts itself (its <c>SteamManager</c>, whose Update runs Steam's callbacks every frame):
 /// <list type="bullet">
 /// <item>A room is a Steam lobby plus one connection from every guest to the host over Steam's relay network
 /// (<c>ISteamNetworkingSockets</c>, peer to peer by Steam ID: no address, no open port).</item>

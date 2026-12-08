@@ -4,9 +4,10 @@ using RealtimeService.Scenes;
 namespace ATS_Multiplayer;
 
 /// <summary>
-/// This mod's packet codes and service types. The shared enums (<see cref="PacketCodes"/>, <see cref="ANetworkService.ServiceTypes"/>)
-/// name the Tales of the Shire mod's from 60 up; this game's start at 150 and 100, as values of the same enums, until the
-/// shared code has a place for each game's own (docs/BACKLOG.md, S-01; the enums are in the UnityRealtimeNetworkService submodule). The join handshake's codes are the shared ones.
+/// This mod's packet codes and service types. The network library's enums (<see cref="PacketCodes"/>,
+/// <see cref="ANetworkService.ServiceTypes"/>, in the UnityRealtimeNetworkService submodule) hold its own codes and other
+/// games'; this mod's start at 150 and 100, as values of the same enums, until the library has a place for each game's own
+/// (docs/BACKLOG.md, S-01). The join handshake's codes are the library's.
 /// </summary>
 internal static class AtsPackets
 {

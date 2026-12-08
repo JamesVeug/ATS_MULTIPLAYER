@@ -62,7 +62,7 @@ public class Plugin : BaseUnityPlugin
     }
 
     /// <summary>
-    /// The shared framework, built in code as the Tales of the Shire mod builds it. Components find each other in their
+    /// The network library's framework, built in code. Components find each other in their
     /// Awake, which runs on AddComponent: the order here matters (a component after everything its Awake looks up).
     /// </summary>
     private RealtimeManager CreateRealtimeManager()
