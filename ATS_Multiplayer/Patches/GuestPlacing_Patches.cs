@@ -1,4 +1,5 @@
 using Eremite.Buildings;
+using Eremite.Services;
 using HarmonyLib;
 
 namespace ATS_Multiplayer.Patches;
@@ -17,6 +18,17 @@ internal static class GuestPlacing_Patches
         if (__instance.copy != null && GuestGhosts.IsGhost(__instance.copy))
         {
             __instance.copy = null;
+        }
+    }
+
+    /// <summary>B-02: a plan on a guest cannot go over a ghost, nor in the frame a placing was asked (<see cref="GuestGhosts.Blocks"/>).</summary>
+    [HarmonyPatch(typeof(ConstructionService), nameof(ConstructionService.CanPlaceOnGrid), typeof(Building))]
+    [HarmonyPostfix]
+    private static void CanPlaceOnGrid(Building mapObject, ref bool __result)
+    {
+        if (__result && GuestGhosts.Blocks(mapObject))
+        {
+            __result = false;
         }
     }
 }

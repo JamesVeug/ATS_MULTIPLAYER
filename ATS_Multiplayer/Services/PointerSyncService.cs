@@ -352,7 +352,7 @@ internal class PointerSyncService : ANetworkService
         {
             Remote remote = pair.Value;
             DrawActivity(remote, now, camera, canvas);
-            bool show = here != Where.Hidden && remote.Where == here && remote.Key == key && now - remote.HeardAt < StaleAfter && camera != null && canvas != null;
+            bool show = here != Where.Hidden && (here != Where.Settlement || Configs.SettlementPointers) && remote.Where == here && remote.Key == key && now - remote.HeardAt < StaleAfter && camera != null && canvas != null;
             if (!show)
             {
                 if (remote.Marker != null)

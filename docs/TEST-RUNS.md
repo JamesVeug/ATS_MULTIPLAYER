@@ -2,6 +2,22 @@
 
 What has been seen working in the running game, newest first. Two copies on one machine through the ATS_MCP harness unless a run says otherwise (`CLAUDE.md`, Testing a change).
 
+## 2026-12-09: the user's second bug list (B-02)
+
+Game 1.11.5R, mod 0.1.0, Direct transport, 127.0.0.1:7777. Host instance 2 on `MCP Test Tutorial`, guest instance 3 on `MCP Test 2`, the API, ATS_Control and this mod on each. The host's test profile was copied aside first (it held the settlement of the user's review), its settlement abandoned to embark anew, and the copy put back after the run. The guest's logs of the review (the freeze, the embark) were read first.
+
+| Check | Seen |
+|---|---|
+| The menu's card | "The Multiplayer card is on the main menu" logged as the menu's loading screen lifted, before the scene load reported done; "The Multiplayer screen is ready" just after |
+| The host embarks (Royal Woodlands, Settler) | The guest's embark screen stayed open; then "written in place (75 changes) before its settlement loads from the world map" and one scene load (1): no main menu, no profile change. Every check passed after (28, no repair) |
+| A guest's shelter with the click held (`test_activity {at: [63,66], click: true, plan: 'Shelter'}`) | One request asked; the next shelter's plan blocked (5 times in its first frames) instead of placing itself; the host built it, the ghost arrived; the game answered all along |
+| The plan's arrow | A Woodcutters' Camp plan held at 58,62 on the guest: the game's entrance icon at (59.5, 61.5), the entrance point at (59.5, 62.5); the host's arrow ends at (59.5, 61.5). Screenshots: the guest's chevron and the host's mark at the same corner |
+| Pointers In Settlements | The guest's pointer not drawn on the host by default (`shown` false), drawn with the setting on |
+| The players panel | Folded by a click's flag: one strip "Multiplayer (2)" under the top bar's right-hand buttons (screenshot) |
+| A dangerous glade opened by the host (the game's `GladesService.RevealGlade`) | 42 glade markers told on the guest (none before), the glade shown open with no danger marker on both games (screenshots) |
+
+Not checked: the glade's tooltip itself while hovered (the harness moves no mouse; the marker that holds it is switched off, which hides it), the folded panel over a list of orders (no orders yet in a new settlement), a real mouse's click repeat (the test aid counts the click for one frame as the game reads it).
+
 ## 2026-12-08: the user's bug list (B-01)
 
 Game 1.11.5R, mod 0.1.0, Direct transport, 127.0.0.1:7777. Host instance 2 on `MCP Test Tutorial`, guest instance 3 on `MCP Test 2`, the API, ATS_Control and this mod on each. Three builds: the first run continued the host's saved Royal Woodlands settlement (Picks: anyone), the second abandoned it to look at the world map, the third looked at the Mods tab and nothing else.

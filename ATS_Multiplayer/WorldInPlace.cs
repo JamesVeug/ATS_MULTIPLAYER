@@ -86,6 +86,47 @@ internal static class WorldInPlace
         }
     }
 
+    /// <summary>Settlements loaded straight from the world map (B-02).</summary>
+    public static int DirectLoads { get; private set; }
+
+    /// <summary>
+    /// B-02: the host embarked. Its files are written into this game's state as the world map's changes are, and its
+    /// settlement then loads from the world map as the game's own embark does: no main menu, no profile change. No view is
+    /// told (the map goes). False when they cannot be written: the settlement loads through the main menu as before.
+    /// </summary>
+    public static bool TryWriteForSettlement(Dictionary<string, byte[]> files)
+    {
+        if (!SessionProfile.Active || GameState.Current != GameState.Phase.WorldMap)
+        {
+            return false;
+        }
+
+        try
+        {
+            IMetaServices meta = GameState.Meta;
+            MetaState metaHost = Read<MetaState>(files[WorldSyncService.MetaFile]);
+            WorldState worldHost = Read<WorldState>(files[WorldSyncService.WorldFile]);
+            if (worldHost.seed != meta.WorldStateService.WorldState.seed)
+            {
+                Reload("the host's world is a new cycle's map");
+                return false;
+            }
+
+            int changes = Write(meta.MetaStateService.State, metaHost) + Write(meta.WorldStateService.WorldState, worldHost);
+            LastChanges = changes;
+            DirectLoads++;
+            Plugin.Log.LogInfo($"[WorldInPlace] The host's world written in place ({changes} change(s)) before its settlement loads from the world map.");
+            return true;
+        }
+        catch (Exception e)
+        {
+            // Half written is put right by the profile's reload
+            Plugin.Log.LogWarning($"[WorldInPlace] Could not write the host's world in place before its settlement: {e}");
+            Reload("it could not be written in place: " + e.Message);
+            return false;
+        }
+    }
+
     private static string WhyNot(GameState.Phase hostPhase, string settlement)
     {
         if (!SessionProfile.Active)
@@ -190,5 +231,6 @@ internal static class WorldInPlace
         ["reloads"] = Reloads,
         ["lastReloadWhy"] = LastReloadWhy,
         ["lastChanges"] = LastChanges,
+        ["directLoads"] = DirectLoads,
     };
 }

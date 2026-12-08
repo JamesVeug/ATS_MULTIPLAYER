@@ -130,7 +130,10 @@ internal sealed class ActivityState
         state.PlanFits = plan.CanBePlaced();
         try
         {
-            state.PlanEntrance = plan.EntranceCenter;
+            // B-02: where the game draws the entrance's icon on a plan (a child of the entrance, out in front of the door)
+            GameObject icon = plan.BuildingView != null ? plan.BuildingView.entranceIcon : null;
+            Vector3 at = icon != null ? icon.transform.position : plan.Entrance;
+            state.PlanEntrance = new Vector2(at.x, at.z);
         }
         catch (Exception)
         {

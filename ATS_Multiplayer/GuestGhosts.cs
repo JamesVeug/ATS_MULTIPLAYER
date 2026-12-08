@@ -35,6 +35,8 @@ internal static class GuestGhosts
     private static int s_Arrived;
     private static int s_Refused;
     private static int s_Late;
+    private static int s_KeptFrame = -1;
+    private static int s_Blocked;
 
     static GuestGhosts()
     {
@@ -44,6 +46,7 @@ internal static class GuestGhosts
     /// <summary>The plan of a request asked (id), kept until <paramref name="arrived"/> holds; with no request (0) removed at once.</summary>
     public static void Keep(Building plan, int request, Func<bool> arrived)
     {
+        s_KeptFrame = Time.frameCount;
         if (plan == null)
         {
             return;
@@ -57,6 +60,35 @@ internal static class GuestGhosts
 
         s_Kept++;
         s_Ghosts.Add(new Ghost { Plan = plan, Request = request, Arrived = arrived, Since = Time.unscaledTime });
+    }
+
+    /// <summary>
+    /// B-02: whether a plan may not go where it is on a guest, beyond what the game's grid says: over a ghost (the host's
+    /// building will stand there), or in the frame a placing was asked. The build menu starts the next of a repeatable
+    /// building (a shelter) at once, in that same frame, while the click still counts: on the host the building just placed
+    /// takes its fields, so the next waits for another click; on a guest nothing took them, and the next placed itself,
+    /// asked, and started the next, for ever (the guest's game froze).
+    /// </summary>
+    public static bool Blocks(Building plan)
+    {
+        if (plan == null || !GuestSimulation.Off || IsGhost(plan))
+        {
+            return false;
+        }
+
+        bool blocked = Time.frameCount == s_KeptFrame || s_Ghosts.Any(g => g.Plan != null && Overlap(g.Plan, plan));
+        if (blocked)
+        {
+            s_Blocked++;
+        }
+
+        return blocked;
+    }
+
+    private static bool Overlap(Building a, Building b)
+    {
+        Vector2Int fa = a.Field, sa = a.Size, fb = b.Field, sb = b.Size;
+        return fa.x < fb.x + sb.x && fb.x < fa.x + sa.x && fa.y < fb.y + sb.y && fb.y < fa.y + sa.y;
     }
 
     /// <summary>A plan kept as a ghost (its own code must not remove it: the mover's clean-up).</summary>
@@ -152,5 +184,6 @@ internal static class GuestGhosts
         ["arrived"] = s_Arrived,
         ["refused"] = s_Refused,
         ["late"] = s_Late,
+        ["blocked"] = s_Blocked,
     };
 }

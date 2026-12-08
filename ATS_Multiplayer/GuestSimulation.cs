@@ -88,6 +88,8 @@ internal static class GuestSimulation
         "Eremite.Controller.Buildings.BuildingsFootprintsController", "Eremite.Controller.Buildings.BuildingsPlacedEffectsController",
         // Its update only draws the trader's timer bar from the trade state
         "Eremite.Buildings.TradingPost",
+        // B-02: a glade's danger or info marker (and its tooltip), hidden when the glade is revealed
+        "Eremite.Glades.Controller.GladeMarker",
     };
 
     private static readonly Dictionary<Type, bool> s_Classified = new();

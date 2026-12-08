@@ -195,6 +195,13 @@ internal static class EmbarkMirror
         if (!s_Host.open)
         {
             s_ClosedHere = null;
+            // B-02: the host embarked: its screen closed as its settlement loads. This one stays until this game loads it too
+            // (no glimpse of the world map between)
+            if (shownHere && s_Applied.Length > 0 && Session.Instance.Settlement?.HostPhase is GameState.Phase.Loading or GameState.Phase.Game)
+            {
+                return;
+            }
+
             if (shownHere && s_Applied.Length > 0)
             {
                 Plugin.Log.LogInfo("[EmbarkMirror] The host closed the embark screen: closing it here.");
