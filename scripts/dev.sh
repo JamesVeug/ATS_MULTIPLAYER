@@ -10,6 +10,12 @@
 #                                             plugin folders) gives the guest other mods than the host, for W-06's check:
 #                                             MP_GUEST_PLUGINS='["ATS_API_Devs-API","ATS_Control","ATS_Multiplayer","JamesGames-EverythingsMoveable"]'
 #                                             MP_PORT (default 7777) is the host's port, and the guest's Join field's
+#   mp_play [host-profile] [guest-profile]    for a person to play: as mp_start, but the mod built only when a source is newer
+#                                             than the deployed DLL, the two copies loading at once, each in a 1920 x 1080
+#                                             window side by side (MP_PLAY_SIZE='1920 1080', MP_PLAY_AT='0 0 1920 0': the
+#                                             host's x y then the guest's, on the display they open on); the host hosts from
+#                                             its menu and presses Continue (its settlement, or the world map), the guest joins.
+#                                             MP_PLAY_CONTINUE=false leaves the host at its menu and the guest unjoined.
 #   mp_host <tool> ['<json>']                 call one of the mod's tools on the host (status, host, leave, test_host_save...)
 #   mp_guest <tool> ['<json>']                the same on the guest (status, join '{"address":"127.0.0.1:7777"}', leave...)
 #   mp_line host|guest                        one line of status
@@ -130,4 +136,36 @@ mp_start() {
   mp_host configure "{\"name\":\"Host\",\"port\":$port,\"playerId\":\"host-0001\"}" >/dev/null
   mp_guest configure "{\"name\":\"Guest\",\"port\":$((port + 1)),\"playerId\":\"guest-0001\",\"joinAddress\":\"127.0.0.1:$port\"}" >/dev/null
   mp_line host; mp_line guest
+}
+
+mp_play() {
+  local host="${1:-MCP Test Tutorial}" guest="${2:-MCP Test 2}" port="${MP_PORT:-7777}" mcp="$ATS_MCP_ROOT/scripts/mcp.sh"
+  local size=(${MP_PLAY_SIZE:-1920 1080}) at=(${MP_PLAY_AT:-0 0 1920 0}) started=$SECONDS
+  local dll="${ATS_PROFILE_PATH:-$APPDATA/Thunderstore Mod Manager/DataFolder/AgainstTheStorm/profiles/Default}/BepInEx/plugins/ATS_Multiplayer/ATS_Multiplayer.dll"
+  (unset ATS_CONTROL_PORT
+   mp_quit >/dev/null 2>&1
+   if [ ! -f "$dll" ] || [ -n "$(find "$MP_ROOT/ATS_Multiplayer" "$MP_ROOT/UnityRealtimeNetworkService" "$MP_ROOT/Directory.Build.props" \
+        -not -path '*/obj/*' -not -path '*/bin/*' \( -name '*.cs' -o -name '*.csproj' -o -name '*.props' \) -newer "$dll" -print -quit)" ]; then
+     dotnet build "$MP_ROOT/ATS_Multiplayer/ATS_Multiplayer.csproj" -c Release -p:DeployToGame=true 2>&1 | grep -E " error |Build succeeded"
+   else
+     echo "the deployed mod is newer than every source: no build"
+   fi
+   # one at a time to the control server (the second asks the first to let go of the game's single-instance mutex), then both load at once
+   "$mcp" game_launch "{\"instance\": 2, \"only_plugins\": $MP_PLUGINS, \"timeout\": 240}" | tail -1
+   "$mcp" game_launch "{\"instance\": 3, \"only_plugins\": ${MP_GUEST_PLUGINS:-$MP_PLUGINS}, \"timeout\": 240}" | tail -1
+   "$mcp" game_quickstart "{\"instance\": 2, \"profile\": \"$host\", \"stay_in_menu\": true, \"timeout\": 400}" | grep -E "^phase|isError|did not" | sed 's/^/host: /' &
+   "$mcp" game_quickstart "{\"instance\": 3, \"profile\": \"$guest\", \"stay_in_menu\": true, \"timeout\": 400}" | grep -E "^phase|isError|did not" | sed 's/^/guest: /' &
+   wait)
+  mp_host configure "{\"name\":\"Host\",\"port\":$port,\"playerId\":\"host-0001\"}" >/dev/null
+  mp_guest configure "{\"name\":\"Guest\",\"port\":$((port + 1)),\"playerId\":\"guest-0001\",\"joinAddress\":\"127.0.0.1:$port\"}" >/dev/null
+  # after the menu: the game applies its own resolution as it starts
+  mp_host window "{\"width\":${size[0]},\"height\":${size[1]},\"x\":${at[0]},\"y\":${at[1]}}" >/dev/null
+  mp_guest window "{\"width\":${size[0]},\"height\":${size[1]},\"x\":${at[2]},\"y\":${at[3]}}" >/dev/null
+  if [ "${MP_PLAY_CONTINUE:-true}" != false ]; then
+    mp_host host >/dev/null; mp_wait host "| host" 60 >/dev/null || mp_line host
+    (unset ATS_CONTROL_PORT; "$mcp" game_quickstart "{\"instance\": 2, \"profile\": \"$host\", \"timeout\": 400}" | grep -E "^phase|isError|did not" | sed 's/^/host: /')
+    mp_guest join "{\"address\":\"127.0.0.1:$port\"}" >/dev/null; mp_wait guest "last join ok" 240 >/dev/null || mp_line guest
+  fi
+  mp_line host; mp_line guest
+  echo "mp_play took $((SECONDS - started)) s"
 }

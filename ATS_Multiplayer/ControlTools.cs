@@ -355,6 +355,23 @@ internal static class ControlTools
                     : new Vector3(json.Value<float?>("x") ?? 0f, json.Value<float?>("y") ?? 0f, json.Value<float?>("z") ?? 0f);
                 return Json(Session.Instance.Pointers.Report());
             });
+        Add(addTool, "window", "TEST AID, for a person playing two copies: this game's window made {width} x {height} pixels (default 1920 x 1080) and windowed, then moved to {x, y} (pixels from the top left of display {display}: an index in the answer's displays, by default the one it is on) when either is given. For this run only: the game's own settings (Options) keep their resolution. {read: true} changes nothing. Answers with the window and the displays.", false,
+            "{\"type\":\"object\",\"properties\":{\"width\":{\"type\":\"integer\"},\"height\":{\"type\":\"integer\"},\"x\":{\"type\":\"integer\"},\"y\":{\"type\":\"integer\"},\"display\":{\"type\":\"integer\"},\"read\":{\"type\":\"boolean\"}}}",
+            args =>
+            {
+                JObject json = Parse(args);
+                if (json.Value<bool?>("read") != true)
+                {
+                    Screen.SetResolution(json.Value<int?>("width") ?? 1920, json.Value<int?>("height") ?? 1080, FullScreenMode.Windowed);
+                    int? x = json.Value<int?>("x"), y = json.Value<int?>("y");
+                    if (x.HasValue || y.HasValue)
+                    {
+                        MoveWindowLater(json.Value<int?>("display"), new Vector2Int(x ?? 0, y ?? 0)).Forget();
+                    }
+                }
+
+                return Json(WindowReport());
+            });
         Add(addTool, "embark_mirror", "W-05: the embark screen this game shows (closed, or its field, difficulty, caravan, effects and goods picked, town name) and, on a guest, the host's as last received, whether they are the same, and how many of the guest's own picks were refused.", true, null, _ => Json(EmbarkMirror.Report()));
         Add(addTool, "test_drop", "TEST AID (E-03), on a guest: its connection to the host lost as a network failure would (the socket closed without a word), and the network kept away for {seconds} (default 10). The game tries to get back in (status: recovery) and, once in, is sent the host's world and settlement again.", false,
             "{\"type\":\"object\",\"properties\":{\"seconds\":{\"type\":\"number\"}}}",
@@ -590,6 +607,36 @@ internal static class ControlTools
     private static string Str(string args, string key) => Parse(args).Value<string>(key);
 
     private static string Json(object value) => JsonConvert.SerializeObject(value);
+
+    /// <summary>The window tool's move: a few frames after the resize, which Unity applies at the end of its frame.</summary>
+    private static async UniTaskVoid MoveWindowLater(int? display, Vector2Int at)
+    {
+        await UniTask.DelayFrame(5);
+        List<DisplayInfo> displays = new List<DisplayInfo>();
+        Screen.GetDisplayLayout(displays);
+        DisplayInfo target = display is int i && i >= 0 && i < displays.Count ? displays[i] : Screen.mainWindowDisplayInfo;
+        Screen.MoveMainWindowTo(target, at);
+    }
+
+    private static Dictionary<string, object> WindowReport()
+    {
+        List<DisplayInfo> displays = new List<DisplayInfo>();
+        Screen.GetDisplayLayout(displays);
+        return new Dictionary<string, object>
+        {
+            ["width"] = Screen.width,
+            ["height"] = Screen.height,
+            ["mode"] = Screen.fullScreenMode.ToString(),
+            ["position"] = new[] { Screen.mainWindowPosition.x, Screen.mainWindowPosition.y },
+            ["display"] = Screen.mainWindowDisplayInfo.name,
+            ["displays"] = displays.Select(d => new Dictionary<string, object>
+            {
+                ["name"] = d.name,
+                ["size"] = new[] { d.width, d.height },
+                ["workArea"] = new[] { d.workArea.x, d.workArea.y, d.workArea.width, d.workArea.height },
+            }).ToList(),
+        };
+    }
 
     /// <summary>Starts a host, join or leave; its outcome shows in status (lastOperation, lastResult).</summary>
     private static string Start(string name, Func<UniTask<Result>> operation)
