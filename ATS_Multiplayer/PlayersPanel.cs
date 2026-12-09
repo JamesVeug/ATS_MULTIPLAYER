@@ -115,18 +115,36 @@ internal class PlayersPanel : MonoBehaviour
         Position(phase);
         float y = Pad;
         // The host's address is in the Players menu and the Multiplayer screen, not on screen while playing
-        m_Title.text = !session.IsHost ? "Multiplayer" : session.ByRoomName ? $"Multiplayer: you host room {session.RoomName}" : "Multiplayer: you host";
         List<IPlayer> players = session.Players();
+        m_Fold.text = Folded ? m_Glyphs.open : m_Glyphs.close;
         if (Folded)
         {
-            m_Title.text += $" ({players.Count})";
+            // One line, no taller than the population bar beside it: the first species' card opens just under the bar
+            float strip = FoldedHeight(phase);
+            m_Title.text = !session.IsHost ? $"Multiplayer ({players.Count})"
+                : session.ByRoomName ? $"Hosting {session.RoomName} ({players.Count})"
+                : $"Hosting ({players.Count})";
+            m_Title.enableWordWrapping = false;
+            m_Title.overflowMode = TextOverflowModes.Ellipsis;
+            m_Title.fontSize = FoldedFontSize;
+            float lineHeight = FoldedFontSize + 6f;
+            Place(m_Title, Pad, (strip - lineHeight) / 2f, Width - 2f * Pad - FoldWidth, lineHeight);
+            Place(m_Fold, Width - Pad - FoldWidth, (strip - lineHeight) / 2f, FoldWidth, lineHeight);
+            m_Header.sizeDelta = new Vector2(Width, strip);
+            y = strip;
         }
-
-        m_Fold.text = Folded ? m_Glyphs.open : m_Glyphs.close;
-        float titleHeight = Mathf.Max(26f, m_Title.GetPreferredValues(m_Title.text, Width - 2f * Pad - FoldWidth, 0f).y + 2f);
-        ((RectTransform)m_Title.transform).sizeDelta = new Vector2(Width - 2f * Pad - FoldWidth, titleHeight);
-        m_Header.sizeDelta = new Vector2(Width, titleHeight + Pad);
-        y += titleHeight + 2f;
+        else
+        {
+            m_Title.text = !session.IsHost ? "Multiplayer" : session.ByRoomName ? $"Multiplayer: you host room {session.RoomName}" : "Multiplayer: you host";
+            m_Title.enableWordWrapping = true;
+            m_Title.overflowMode = TextOverflowModes.Overflow;
+            m_Title.fontSize = TitleFontSize;
+            float titleHeight = Mathf.Max(26f, m_Title.GetPreferredValues(m_Title.text, Width - 2f * Pad - FoldWidth, 0f).y + 2f);
+            Place(m_Title, Pad, Pad, Width - 2f * Pad - FoldWidth, titleHeight);
+            Place(m_Fold, Width - Pad - FoldWidth, Pad + 1f, FoldWidth, 26f);
+            m_Header.sizeDelta = new Vector2(Width, titleHeight + Pad);
+            y += titleHeight + 2f;
+        }
 
         if (Folded)
         {
@@ -139,8 +157,10 @@ internal class PlayersPanel : MonoBehaviour
             Text(m_Lines, "", y);
             Text(m_Notice, "", y);
             Place(m_CloseVotes, false, y);
-            y = Place(m_Start, session.IsHost && session.Settlement.Held, y);
-            ((RectTransform)m_Root.transform).sizeDelta = new Vector2(Width, y + Pad);
+            // The hold's Start is the one thing under the line (the host's settlement waiting for its guests)
+            bool held = session.IsHost && session.Settlement.Held;
+            y = Place(m_Start, held, y);
+            ((RectTransform)m_Root.transform).sizeDelta = new Vector2(Width, held ? y + Pad : y);
             return;
         }
 
@@ -287,6 +307,27 @@ internal class PlayersPanel : MonoBehaviour
     }
 
     private const float BesideGap = 10f;
+    private const float TitleFontSize = 19f;
+    private const float FoldedFontSize = 17f;
+    private const float FoldedMinHeight = 28f;
+    private const float FoldedMaxHeight = 40f;
+
+    /// <summary>
+    /// The folded strip's height: in a settlement the population bar's beside it (in the canvas's units), so the strip ends where
+    /// the bar ends and the species' cards under the bar stay clear; elsewhere one line's.
+    /// </summary>
+    private float FoldedHeight(GameState.Phase phase)
+    {
+        if (phase == GameState.Phase.Game && m_Stats != null && m_Stats.gameObject.activeInHierarchy && m_Canvas != null)
+        {
+            RectTransform canvas = (RectTransform)m_Canvas.transform;
+            m_Stats.GetWorldCorners(m_Corners);
+            float height = canvas.InverseTransformPoint(m_Corners[1]).y - canvas.InverseTransformPoint(m_Corners[0]).y;
+            return Mathf.Clamp(height, FoldedMinHeight, FoldedMaxHeight);
+        }
+
+        return FoldedMinHeight + 4f;
+    }
 
     // ---- made of the game's parts ----
 
@@ -355,7 +396,7 @@ internal class PlayersPanel : MonoBehaviour
             Folded = !Folded;
             m_NextRefresh = 0f;
         });
-        m_Title = Label("Title", m_TextFont, 19f, Ink);
+        m_Title = Label("Title", m_TextFont, TitleFontSize, Ink);
         Place(m_Title, Pad, Pad, Width - 2f * Pad - FoldWidth, 26f);
         m_Fold = Label("Fold", m_TextFont, 17f, Faint);
         m_Fold.alignment = TextAlignmentOptions.TopRight;
