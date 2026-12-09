@@ -40,7 +40,7 @@
         <Reference Include="$(ATSManaged)/DOTween.dll" Private="false" />
         <Reference Include="$(ATSManaged)/Unity.InputSystem.dll" Private="false" />
         <Reference Include="$(ATSManaged)/Sirenix.Serialization.dll" Private="false" />
-        <!-- The Steam wrapper the game ships and starts (N-01, Steam/SteamService.cs). Referenced, never redistributed. -->
+        <!-- The Steam wrapper the game ships and starts (N-01: the library's SteamworksNetLayer, TransportSwitch). Referenced, never redistributed. -->
         <Reference Include="$(ATSManaged)/com.rlabrecque.steamworks.net.dll" Private="false" />
         <!-- The user's ATS API mod (texts, and more to come), from the mod manager's profile -->
         <Reference Include="$(ATSProfilePath)/BepInEx/plugins/ATS_API_Devs-API/API.dll" Private="false" />
@@ -53,6 +53,8 @@
         <ProjectReference Include="..\UnityRealtimeNetworkService\RealtimeService\RealtimeService.csproj" />
         <ProjectReference Include="..\UnityRealtimeNetworkService\HostRelayLayer\HostRelayLayer.csproj" />
         <ProjectReference Include="..\UnityRealtimeNetworkService\DirectServiceLayer\DirectServiceLayer.csproj" />
+        <!-- The Steam transport on the game's own Steamworks.NET (built against $(GameManaged)\com.rlabrecque.steamworks.net.dll) -->
+        <ProjectReference Include="..\UnityRealtimeNetworkService\SteamworksNetLayer\SteamworksNetLayer.csproj" />
     </ItemGroup>
     <Import Project="..\UnityRealtimeNetworkService\Framework\Framework.props" />
 
@@ -63,6 +65,7 @@
             <PluginFile Include="$(OutputPath)RealtimeService.dll" />
             <PluginFile Include="$(OutputPath)HostRelayLayer.dll" />
             <PluginFile Include="$(OutputPath)DirectServiceLayer.dll" />
+            <PluginFile Include="$(OutputPath)SteamworksNetLayer.dll" />
             <!-- LiteNetLib (MIT), the Direct transport's UDP library -->
             <PluginFile Include="$(OutputPath)LiteNetLib.dll" />
         </ItemGroup>

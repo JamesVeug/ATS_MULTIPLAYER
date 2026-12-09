@@ -13,6 +13,8 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "HostRelayLayer", "UnityReal
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "DirectServiceLayer", "UnityRealtimeNetworkService\DirectServiceLayer\DirectServiceLayer.csproj", "{0649E898-A77E-431F-960E-2FD00799FF65}"
 EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "SteamworksNetLayer", "UnityRealtimeNetworkService\SteamworksNetLayer\SteamworksNetLayer.csproj", "{E9A29C7D-BEB0-4EF5-963A-C52FD8B76D40}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
@@ -71,6 +73,18 @@ Global
 		{0649E898-A77E-431F-960E-2FD00799FF65}.Release|x64.Build.0 = Release|Any CPU
 		{0649E898-A77E-431F-960E-2FD00799FF65}.Release|x86.ActiveCfg = Release|Any CPU
 		{0649E898-A77E-431F-960E-2FD00799FF65}.Release|x86.Build.0 = Release|Any CPU
+		{E9A29C7D-BEB0-4EF5-963A-C52FD8B76D40}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{E9A29C7D-BEB0-4EF5-963A-C52FD8B76D40}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{E9A29C7D-BEB0-4EF5-963A-C52FD8B76D40}.Debug|x64.ActiveCfg = Debug|Any CPU
+		{E9A29C7D-BEB0-4EF5-963A-C52FD8B76D40}.Debug|x64.Build.0 = Debug|Any CPU
+		{E9A29C7D-BEB0-4EF5-963A-C52FD8B76D40}.Debug|x86.ActiveCfg = Debug|Any CPU
+		{E9A29C7D-BEB0-4EF5-963A-C52FD8B76D40}.Debug|x86.Build.0 = Debug|Any CPU
+		{E9A29C7D-BEB0-4EF5-963A-C52FD8B76D40}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{E9A29C7D-BEB0-4EF5-963A-C52FD8B76D40}.Release|Any CPU.Build.0 = Release|Any CPU
+		{E9A29C7D-BEB0-4EF5-963A-C52FD8B76D40}.Release|x64.ActiveCfg = Release|Any CPU
+		{E9A29C7D-BEB0-4EF5-963A-C52FD8B76D40}.Release|x64.Build.0 = Release|Any CPU
+		{E9A29C7D-BEB0-4EF5-963A-C52FD8B76D40}.Release|x86.ActiveCfg = Release|Any CPU
+		{E9A29C7D-BEB0-4EF5-963A-C52FD8B76D40}.Release|x86.Build.0 = Release|Any CPU
 	EndGlobalSection
 	GlobalSection(SolutionProperties) = preSolution
 		HideSolutionNode = FALSE
@@ -79,5 +93,6 @@ Global
 		{0813015B-4AF5-410F-BCA8-989BE7F89101} = {2CBF4E7F-AC99-E21C-E4CE-33A38CFB3128}
 		{82F90BCC-63CD-4A3B-819B-3C6F433DDC7E} = {2CBF4E7F-AC99-E21C-E4CE-33A38CFB3128}
 		{0649E898-A77E-431F-960E-2FD00799FF65} = {2CBF4E7F-AC99-E21C-E4CE-33A38CFB3128}
+		{E9A29C7D-BEB0-4EF5-963A-C52FD8B76D40} = {2CBF4E7F-AC99-E21C-E4CE-33A38CFB3128}
 	EndGlobalSection
 EndGlobal

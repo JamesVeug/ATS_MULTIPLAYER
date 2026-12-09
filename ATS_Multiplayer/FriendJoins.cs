@@ -12,7 +12,7 @@ namespace ATS_Multiplayer;
 
 /// <summary>
 /// N-03: a friend's invite or Join Game in Steam, taken wherever the player is. The Steam layer
-/// (<c>Steam/SteamService.Friends.cs</c>, through <see cref="TransportSwitch"/>) turns each into a room's name; this decides
+/// (the library's <c>SteamworksNetLayer/SteamworksNet/SteamService.Friends.cs</c>, through <see cref="TransportSwitch"/>) turns each into a room's name; this decides
 /// what the player sees:
 /// <list type="bullet">
 /// <item><b>On the main menu</b> (also when Steam started the game for it): the connection changes to Steam, the Multiplayer

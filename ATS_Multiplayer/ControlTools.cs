@@ -210,7 +210,7 @@ internal static class ControlTools
             "{\"type\":\"object\",\"properties\":{\"loopback\":{\"type\":\"array\",\"items\":{\"type\":\"integer\"}},\"reliable\":{\"type\":\"boolean\"},\"invite\":{\"type\":\"boolean\"},\"friendJoin\":{\"type\":\"string\"},\"allowOwnAccount\":{\"type\":\"boolean\"},\"source\":{\"type\":\"string\"}}}",
             args =>
             {
-                Steam.SteamService steam = TransportSwitch.Instance.SteamLayer;
+                RealtimeService.Scripts.SteamworksNetLayer.SteamService steam = TransportSwitch.Instance.SteamLayer;
                 if (!TransportSwitch.SteamRunning)
                 {
                     throw new InvalidOperationException("Steam is not running in this game");
