@@ -115,7 +115,7 @@ internal class PlayersPanel : MonoBehaviour
         Position(phase);
         float y = Pad;
         // The host's address is in the Players menu and the Multiplayer screen, not on screen while playing
-        m_Title.text = !session.IsHost ? "Multiplayer" : session.UsingSteam ? $"Multiplayer: you host room {session.RoomName}" : "Multiplayer: you host";
+        m_Title.text = !session.IsHost ? "Multiplayer" : session.ByRoomName ? $"Multiplayer: you host room {session.RoomName}" : "Multiplayer: you host";
         List<IPlayer> players = session.Players();
         if (Folded)
         {

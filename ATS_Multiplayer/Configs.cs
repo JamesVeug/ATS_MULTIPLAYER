@@ -1,5 +1,6 @@
 using System;
 using System.IO;
+using System.Linq;
 using BepInEx;
 using BepInEx.Configuration;
 using UnityEngine.InputSystem;
@@ -27,15 +28,59 @@ internal static class Configs
     private static ConfigEntry<string> s_JoinRoom;
     private static ConfigEntry<string> s_RoomPassword;
 
-    /// <summary>N-01, N-04: the Connection setting's choices.</summary>
+    private static ConfigEntry<string> s_PhotonRegion;
+    private static ConfigEntry<string> s_PhotonAppId;
+
+    /// <summary>N-01, N-04, N-06: the Connection setting's choices.</summary>
     public const string ConnectionSteam = "Steam";
+    public const string ConnectionPhoton = "Photon";
     public const string ConnectionAddress = "Address";
 
     /// <summary>
-    /// N-04: the player wants Steam (the players' default). Used whenever Steam runs in this game; otherwise the host's address
-    /// (<see cref="TransportSwitch"/>). Takes effect at once out of a session.
+    /// N-04, N-06: the connection the player wants. Steam (the players' default) is used whenever Steam runs in this game, Photon
+    /// whenever it has an app id; otherwise the host's address (<see cref="TransportSwitch"/>). Takes effect at once out of a
+    /// session.
     /// </summary>
-    public static bool WantsSteam => s_Connection.Value != ConnectionAddress;
+    public static Transport WantedTransport => s_Connection.Value == ConnectionAddress ? Transport.Address
+        : s_Connection.Value == ConnectionPhoton ? Transport.Photon
+        : Transport.Steam;
+
+    /// <summary>The setting's value for a transport.</summary>
+    public static string ConnectionName(Transport transport) => transport switch
+    {
+        Transport.Steam => ConnectionSteam,
+        Transport.Photon => ConnectionPhoton,
+        _ => ConnectionAddress,
+    };
+
+    /// <summary>
+    /// N-06: the Photon Realtime app this mod's sessions run in (the user's, made for Against the Storm, 2026-12-09). Every
+    /// player of a session must use the same: the setting Photon App Id overrides it.
+    /// </summary>
+    private const string DefaultPhotonAppId = "5dacbab4-9185-43ff-bb1c-d7bfe26d7dcc";
+
+    /// <summary>N-06: the Photon app's id: the setting's, or the one built in.</summary>
+    public static string PhotonAppId => string.IsNullOrWhiteSpace(s_PhotonAppId.Value) ? DefaultPhotonAppId : s_PhotonAppId.Value.Trim();
+
+    /// <summary>N-06: Photon's regions as the setting's dropdown shows them, and their codes (rooms are per region).</summary>
+    public static readonly (string Name, string Code)[] PhotonRegions =
+    {
+        ("Asia", "asia"), ("Australia", "au"), ("Canada, East", "cae"), ("Europe", "eu"), ("Hong Kong", "hk"), ("India", "in"),
+        ("Japan", "jp"), ("Russia", "ru"), ("Russia, East", "rue"), ("South Africa", "za"), ("South America", "sa"),
+        ("South Korea", "kr"), ("Turkey", "tr"), ("United Arab Emirates", "uae"), ("USA, East", "us"), ("USA, West", "usw"),
+        ("USA, South Central", "ussc"),
+    };
+
+    private const string DefaultPhotonRegion = "USA, East";
+
+    /// <summary>N-06: the Photon Region setting: its name, and Photon's code for it.</summary>
+    public static string PhotonRegion
+    {
+        get => PhotonRegions.Any(r => r.Name == s_PhotonRegion.Value) ? s_PhotonRegion.Value : DefaultPhotonRegion;
+        set => s_PhotonRegion.Value = value;
+    }
+
+    public static string PhotonRegionCode => PhotonRegions.First(r => r.Name == PhotonRegion).Code;
 
     /// <summary>The Picks setting's choices, as the Mods tab's dropdown shows them (the user, 2026-12-01).</summary>
     public const string PicksVote = "Majority vote (host breaks ties)";
@@ -160,14 +205,18 @@ internal static class Configs
         s_PlayerName = config.Bind("Multiplayer", "Your Name", "Player", "Your name in a session: the others see it beside your pointer and in the player list.");
         s_Avatar = config.Bind("Multiplayer", "Avatar", "", "Your picture in a session, beside your name: picked in the Multiplayer screen (a species or a trader). Empty: a species picture is chosen for you.");
         // N-04: Steam for players (rooms by name, invites and Join Game), the address for local networks and tests. The
-        // Multiplayer screen changes it too; when Steam is not running (a copy from another store) the address is used
+        // Multiplayer screen changes it too; when Steam is not running (a copy from another store) the address is used.
+        // N-06: Photon, rooms by name through Exit Games' servers, for any copy of the game (no Steam needed, no port opened)
         s_Connection = config.Bind("Multiplayer", "Connection", ConnectionSteam, new ConfigDescription(
-            "How the players reach each other. Steam: by the room's name, and Steam friends (invite them, or they use Join Game in Steam's friends list). Address: by the host's address on the network (a local network, or a port open on the host's router). The Multiplayer screen changes it too. When Steam is not running, the address is used.",
-            new AcceptableValueList<string>(ConnectionSteam, ConnectionAddress)));
+            "How the players reach each other. Steam: by the room's name, and Steam friends (invite them, or they use Join Game in Steam's friends list). Photon: by the room's name, through Photon's servers in the Photon Region (any copy of the game, no Steam needed). Address: by the host's address on the network (a local network, or a port open on the host's router). The Multiplayer screen changes it too. When Steam is not running, Steam's choice uses the address.",
+            new AcceptableValueList<string>(ConnectionSteam, ConnectionPhoton, ConnectionAddress)));
         s_JoinAddress = config.Bind("Multiplayer", "Host Address", "127.0.0.1:7777", "The address of the host you join: their computer's address on the network, with the port (like 192.168.1.20:7777). The Multiplayer screen starts with it.");
         s_Port = config.Bind("Multiplayer", "Port When Hosting", "7777", "When you host: the port the others join on (a number from 1024 to 65535; open it on your router to play over the internet).");
-        s_RoomName = config.Bind("Multiplayer", "Room Name", "", "On Steam, when you host: your room's name, which the others type to join (empty: a random one, shown when you host).");
-        s_JoinRoom = config.Bind("Multiplayer", "Room To Join", "", "On Steam: the name of the host's room you join. The Multiplayer screen starts with it.");
+        s_RoomName = config.Bind("Multiplayer", "Room Name", "", "On Steam or Photon, when you host: your room's name, which the others type to join (empty: a random one, shown when you host).");
+        s_JoinRoom = config.Bind("Multiplayer", "Room To Join", "", "On Steam or Photon: the name of the host's room you join. The Multiplayer screen starts with it.");
+        s_PhotonRegion = config.Bind("Multiplayer", "Photon Region", DefaultPhotonRegion, new ConfigDescription(
+            "On Photon: the region whose server the session runs through. Rooms are per region, so everyone who plays together must pick the same one; one close to all of you gives the best round trip. Changes when you are in no session.",
+            new AcceptableValueList<string>(PhotonRegions.Select(r => r.Name).ToArray())));
         s_RoomPassword = config.Bind("Multiplayer", "Room Password", "", "The session's password. When you host: the others must give it to join (empty: anyone with the address or the room's name may join). When you join: the one you give. It is never sent, only a proof of it.");
         s_ListSession = config.Bind("Multiplayer", "List My Session", true, "When you host: your session is in the Multiplayer screen's list of open sessions (on Steam for every player of the mod, on the address for your local network), with your name and whether it has a password. Off: the others join by the room's name or your address only.");
         s_GuestsControlSpeed = config.Bind("Multiplayer", "Guests May Pause", false, "When you host: the other players may pause the settlement and change its speed too.");
@@ -179,6 +228,7 @@ internal static class Configs
         // The user, 2026-12-08: what the players choose only (it was every action: "Action Notices")
         s_SettlementPointers = config.Bind("Multiplayer", "Pointers In Settlements", false, "In a settlement: show the other players' pointers with their names. Their plans, harvest circles and selections show either way, and on the world map their pointers always do.");
         s_ActionNotices = config.Bind("Multiplayer", "Pick Notices", true, "In a session: say in the chat and the news what the players choose: cornerstones, blueprints, newcomers and orders (a vote's opening and result are always said).");
+        s_PhotonAppId = config.Bind("Multiplayer", "Photon App Id", "", "On Photon, advanced: your own Photon Realtime app's id (from Photon's dashboard). Empty: the one built into the mod, which every player shares. Everyone in a session must use the same. Changes when you are in no session.");
         s_TraceLogging = config.Bind("Debug", "Trace Logging", false, "For a bug report: log every message between the games.");
 
         // Who a player is to the host, whatever name they use: kept in a file of its own, out of the Mods tab (nothing to set)

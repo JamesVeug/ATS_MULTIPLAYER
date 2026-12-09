@@ -28,7 +28,7 @@ internal sealed class BuildIdentity
 {
     private const byte Format = 1;
 
-    private static readonly string[] ModAssemblies = { "ATS_Multiplayer", "RealtimeService", "HostRelayLayer", "DirectServiceLayer", "SteamworksNetLayer", "LiteNetLib" };
+    private static readonly string[] ModAssemblies = { "ATS_Multiplayer", "RealtimeService", "HostRelayLayer", "DirectServiceLayer", "SteamworksNetLayer", "PhotonServiceLayer", "Photon", "Photon3Unity3D", "LiteNetLib" };
 
     // Development tools players do not have: a difference in them means nothing
     private static readonly string[] IgnoredPluginGuids = { "ATS.Control" };

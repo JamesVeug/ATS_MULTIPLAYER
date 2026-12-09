@@ -53,8 +53,8 @@ internal class MultiplayerPopup : Popup
     private LocalizationText m_HostLabel;
     private float m_NextRefresh;
 
-    // The connection the fields were last filled for: the Join field holds the address or the Steam room's name
-    private bool m_FieldsForSteam;
+    // The connection the fields were last filled for: the Join field holds the address or a room's name (Steam, Photon)
+    private bool m_FieldsByName;
 
     public bool Open => content != null && IsShown();
 
@@ -157,7 +157,7 @@ internal class MultiplayerPopup : Popup
         m_Avatar.raycastTarget = false;
         m_AvatarButton = RowButton(row, Words.AvatarButton, TogglePicker, out _);
 
-        // Host: on Steam the room's name (N-02); on the address, the port others join on (a line); each shown by the connection
+        // Host: on Steam and Photon the room's name (N-02, N-06); on the address, the port others join on (a line); each shown by the connection
         row = Row(slot, rowsRect, 2);
         m_HostCaption = Caption(row);
         m_HostLine = Line(row);
@@ -166,7 +166,7 @@ internal class MultiplayerPopup : Popup
 
         m_Host = RowButton(row, Words.HostButton, OnHost, out m_HostLabel);
 
-        // Join: the host's address, or on Steam its room's name
+        // Join: the host's address, or on Steam and Photon its room's name
         row = Row(slot, rowsRect, 3);
         m_JoinCaption = Caption(row);
         m_Address = Field(row, 64);
@@ -301,12 +301,32 @@ internal class MultiplayerPopup : Popup
     /// <summary>What shows and hides: the content, as the Profiles popup's (the object itself stays active, so its Update runs).</summary>
     public override GameObject GetMainParent() => content.gameObject;
 
-    /// <summary>What the Join field holds: the host's address, or on Steam its room's name.</summary>
-    private static string JoinField(bool steam) => steam ? Configs.JoinRoom : Configs.JoinAddress;
+    /// <summary>What the Join field holds: the host's address, or on Steam and Photon its room's name.</summary>
+    private static string JoinField(bool byName) => byName ? Configs.JoinRoom : Configs.JoinAddress;
+
+    /// <summary>
+    /// N-04, N-06: the connection the screen's button changes to: the next of Steam, Photon and the address that can be used here
+    /// (Steam when it runs, Photon when it has an app id), or the one in use when there is no other.
+    /// </summary>
+    private static Transport NextTransport(Transport now)
+    {
+        Transport[] order = { Transport.Steam, Transport.Photon, Transport.Address };
+        int at = Array.IndexOf(order, now);
+        for (int i = 1; i < order.Length; i++)
+        {
+            Transport next = order[(at + i) % order.Length];
+            if (next == Transport.Address || next == Transport.Steam && TransportSwitch.SteamRunning || next == Transport.Photon && TransportSwitch.PhotonAvailable)
+            {
+                return next;
+            }
+        }
+
+        return now;
+    }
 
     private void SetJoinField(string text)
     {
-        if (m_FieldsForSteam)
+        if (m_FieldsByName)
         {
             Configs.JoinRoom = text;
         }
@@ -320,8 +340,8 @@ internal class MultiplayerPopup : Popup
     {
         ClosePicker();
         m_Name.text = Configs.PlayerName;
-        m_FieldsForSteam = Session.Instance != null && Session.Instance.UsingSteam;
-        m_Address.text = JoinField(m_FieldsForSteam);
+        m_FieldsByName = Session.Instance != null && Session.Instance.ByRoomName;
+        m_Address.text = JoinField(m_FieldsByName);
         m_Password.text = Configs.RoomPassword;
         m_RoomName.text = Configs.RoomName;
         Refresh();
@@ -340,7 +360,7 @@ internal class MultiplayerPopup : Popup
             Show();
         }
 
-        m_FieldsForSteam = true;
+        m_FieldsByName = true;
         m_Address.text = room;
         Refresh();
         JoinFromScreen(room).Forget();
@@ -380,38 +400,49 @@ internal class MultiplayerPopup : Popup
             return;
         }
 
-        bool steam = session.UsingSteam;
-        if (steam != m_FieldsForSteam)
+        Transport transport = TransportSwitch.InUse;
+        bool steam = transport == Transport.Steam;
+        bool photon = transport == Transport.Photon;
+        bool byName = transport != Transport.Address;
+        if (byName != m_FieldsByName)
         {
             // The connection changed (here, in the Mods tab or by a friend's invite): the Join field holds the other's
-            m_FieldsForSteam = steam;
-            m_Address.text = JoinField(steam);
+            m_FieldsByName = byName;
+            m_Address.text = JoinField(byName);
         }
 
         m_ConnectionCaption.text = Words.Get(Words.ConnectionCaption);
-        m_ConnectionLine.text = Words.Get(steam ? Words.ConnectionSteam : TransportSwitch.SteamRunning ? Words.ConnectionAddress : Words.ConnectionNoSteam);
-        string connectionLabel = steam ? Words.UseAddressButton : Words.UseSteamButton;
+        m_ConnectionLine.text = photon ? Words.Get(Words.ConnectionPhoton, Configs.PhotonRegion)
+            : Words.Get(steam ? Words.ConnectionSteam : TransportSwitch.SteamRunning ? Words.ConnectionAddress : Words.ConnectionNoSteam);
+        Transport next = NextTransport(transport);
+        string connectionLabel = next switch
+        {
+            Transport.Steam => Words.UseSteamButton,
+            Transport.Photon => Words.UsePhotonButton,
+            _ => Words.UseAddressButton,
+        };
         if (m_ConnectionLabel.key != connectionLabel)
         {
             m_ConnectionLabel.key = connectionLabel;
             m_ConnectionLabel.SetText();
         }
 
-        m_Connection.interactable = !session.InRoom && !session.Busy && (steam || TransportSwitch.SteamRunning);
+        m_Connection.interactable = !session.InRoom && !session.Busy && next != transport;
         Avatars.Choice avatar = Avatars.Find(Avatars.Local(LocalActor()));
         m_NameCaption.text = Words.Get(Words.AvatarCaption, avatar?.Name ?? "-");
         m_Avatar.sprite = avatar?.Sprite;
         m_Avatar.enabled = avatar != null;
         m_AvatarButton.interactable = Avatars.Offered.Count > 0;
-        m_HostCaption.text = Words.Get(steam ? Words.HostCaptionSteam : Words.HostCaption);
-        m_JoinCaption.text = Words.Get(steam ? Words.JoinCaptionSteam : Words.JoinCaption);
+        m_HostCaption.text = Words.Get(steam ? Words.HostCaptionSteam : photon ? Words.HostCaptionPhoton : Words.HostCaption);
+        m_JoinCaption.text = Words.Get(steam ? Words.JoinCaptionSteam : photon ? Words.JoinCaptionPhoton : Words.JoinCaption);
         m_PasswordCaption.text = Words.Get(Words.PasswordCaption);
         m_SessionsCaption.text = Words.Get(Words.SessionsCaption);
-        m_SessionsLine.text = Words.Get(steam ? Words.SessionsLineSteam : Words.SessionsLine, Configs.Port);
-        m_HostLine.text = session.IsHost ? Words.Get(steam ? Words.HostingSteam : Words.Hosting, session.RoomName) : Words.Get(Words.HostDescription, Configs.Port);
-        // On Steam: the name field until hosting, then the line with the room's name; on the address, the line
-        m_RoomName.gameObject.SetActive(steam && !session.IsHost);
-        m_HostLine.gameObject.SetActive(!steam || session.IsHost);
+        m_SessionsLine.text = photon ? Words.Get(Words.SessionsLinePhoton, Configs.PhotonRegion)
+            : Words.Get(steam ? Words.SessionsLineSteam : Words.SessionsLine, Configs.Port);
+        m_HostLine.text = session.IsHost ? Words.Get(steam ? Words.HostingSteam : photon ? Words.HostingPhoton : Words.Hosting, session.RoomName) : Words.Get(Words.HostDescription, Configs.Port);
+        // On Steam and Photon: the name field until hosting, then the line with the room's name; on the address, the line
+        m_RoomName.gameObject.SetActive(byName && !session.IsHost);
+        m_HostLine.gameObject.SetActive(!byName || session.IsHost);
 
         string hostLabel = session.IsHost ? Words.CloseButton : Words.HostButton;
         if (m_HostLabel.key != hostLabel)
@@ -596,11 +627,11 @@ internal class MultiplayerPopup : Popup
         ["choices"] = m_PickerChoices.Count(c => c.button != null && c.button.gameObject.activeSelf),
     };
 
-    /// <summary>N-04: the other connection, at once (the setting changes with it).</summary>
+    /// <summary>N-04, N-06: the next connection (Steam, Photon, the address), at once (the setting changes with it).</summary>
     private void OnConnection()
     {
         Remember();
-        Configs.Connection = Session.Instance.UsingSteam ? Configs.ConnectionAddress : Configs.ConnectionSteam;
+        Configs.Connection = Configs.ConnectionName(NextTransport(TransportSwitch.InUse));
         SwitchNow().Forget();
     }
 

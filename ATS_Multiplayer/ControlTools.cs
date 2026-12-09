@@ -30,8 +30,8 @@ internal static class ControlTools
             "{\"type\":\"object\",\"properties\":{\"address\":{\"type\":\"string\"}},\"required\":[\"address\"]}",
             args => Start("join", () => Session.Instance.Join(Str(args, "address") ?? throw new ArgumentException("give {address}"))));
         Add(addTool, "leave", "Leave the session (a host closes it). A guest's game goes back to its own profile.", false, null, _ => Start("leave", () => Session.Instance.Leave()));
-        Add(addTool, "configure", "Set this copy's player name, the port it hosts on, its player ID (two copies on one machine need different ports to host and different IDs), or the address the Multiplayer screen's Join field starts with ({joinAddress}); {picks}: the host's Picks setting (vote, host or anyone, as its dropdown's choices); {connection: Steam | Address}: the Connection setting (N-04), the connection in use at once out of a session (Steam only when Steam runs in this copy); N-02: {roomName} (hosting on Steam), {joinRoom} (the Steam room the Join field starts with), {password} (the session's password: asked when hosting, given when joining; empty for none); B-02: {settlementPointers} (the others' pointers drawn in a settlement).", false,
-            "{\"type\":\"object\",\"properties\":{\"name\":{\"type\":\"string\"},\"port\":{\"type\":\"integer\"},\"playerId\":{\"type\":\"string\"},\"joinAddress\":{\"type\":\"string\"},\"picks\":{\"type\":\"string\"},\"connection\":{\"type\":\"string\"},\"roomName\":{\"type\":\"string\"},\"joinRoom\":{\"type\":\"string\"},\"password\":{\"type\":\"string\"},\"settlementPointers\":{\"type\":\"boolean\"}}}",
+        Add(addTool, "configure", "Set this copy's player name, the port it hosts on, its player ID (two copies on one machine need different ports to host and different IDs), or the address the Multiplayer screen's Join field starts with ({joinAddress}); {picks}: the host's Picks setting (vote, host or anyone, as its dropdown's choices); {connection: Steam | Photon | Address}, {photonRegion} (N-06: a region's name as the setting's dropdown shows it, like 'Europe'): the Connection setting (N-04), the connection in use at once out of a session (Steam only when Steam runs in this copy); N-02: {roomName} (hosting on Steam), {joinRoom} (the Steam room the Join field starts with), {password} (the session's password: asked when hosting, given when joining; empty for none); B-02: {settlementPointers} (the others' pointers drawn in a settlement).", false,
+            "{\"type\":\"object\",\"properties\":{\"name\":{\"type\":\"string\"},\"port\":{\"type\":\"integer\"},\"playerId\":{\"type\":\"string\"},\"joinAddress\":{\"type\":\"string\"},\"picks\":{\"type\":\"string\"},\"connection\":{\"type\":\"string\"},\"photonRegion\":{\"type\":\"string\"},\"roomName\":{\"type\":\"string\"},\"joinRoom\":{\"type\":\"string\"},\"password\":{\"type\":\"string\"},\"settlementPointers\":{\"type\":\"boolean\"}}}",
             Configure);
         Add(addTool, "players", "U-04: the players panel as this game shows it (shown or hidden, its title, each player with the host's mark and the round trip, where the host is, the votes, its buttons, the latest notice); {visible: true|false} shows or hides it, as the Players Key does; {fold: true|false} folds it to its title, as a click on the title does (B-02).", false,
             "{\"type\":\"object\",\"properties\":{\"visible\":{\"type\":\"boolean\"},\"fold\":{\"type\":\"boolean\"}}}",
@@ -123,7 +123,8 @@ internal static class ControlTools
 
                 if (json.Value<string>("press_join") is { } room)
                 {
-                    string why = popup?.PressJoin(room) ?? "the list's screen is not made";
+                    // PressJoin answers null when it joined
+                    string why = popup == null ? "the list's screen is not made" : popup.PressJoin(room);
                     if (why != null)
                     {
                         throw new InvalidOperationException(why);
@@ -377,13 +378,13 @@ internal static class ControlTools
             "{\"type\":\"object\",\"properties\":{\"seconds\":{\"type\":\"number\"}}}",
             args =>
             {
-                if (TransportSwitch.Instance.Active is not RealtimeService.Scripts.DirectLayer.DirectService direct)
-                {
-                    throw new InvalidOperationException("only the Direct connection can lose its connection on purpose");
-                }
-
                 float seconds = Parse(args).Value<float?>("seconds") ?? 10f;
-                bool dropped = direct.SimulateDrop(seconds);
+                bool dropped = TransportSwitch.Instance.Active switch
+                {
+                    RealtimeService.Scripts.DirectLayer.DirectService direct => direct.SimulateDrop(seconds),
+                    RealtimeService.Scripts.PhotonService.PhotonService photon => photon.SimulateDrop(seconds), // N-06
+                    _ => throw new InvalidOperationException("only the Direct and Photon connections can lose their connection on purpose"),
+                };
                 if (!dropped)
                 {
                     throw new InvalidOperationException("this game is no guest in a session");
@@ -735,12 +736,20 @@ internal static class ControlTools
             Configs.RoomPassword = password;
         }
 
+        if (json.Value<string>("photonRegion") is { } region)
+        {
+            // N-06: a region's name, or its code
+            Configs.PhotonRegion = Configs.PhotonRegions.FirstOrDefault(r => r.Name.Equals(region, StringComparison.OrdinalIgnoreCase) || r.Code.Equals(region, StringComparison.OrdinalIgnoreCase)).Name
+                ?? throw new ArgumentException("photonRegion: one of " + string.Join(", ", Configs.PhotonRegions.Select(r => r.Name)));
+        }
+
         if (json.Value<string>("connection") is { } connection)
         {
             // N-04: the setting, made the connection in use at once when nothing is under way (Session.SelectTransport)
             Configs.Connection = connection.Equals("steam", StringComparison.OrdinalIgnoreCase) ? Configs.ConnectionSteam
+                : connection.Equals("photon", StringComparison.OrdinalIgnoreCase) ? Configs.ConnectionPhoton
                 : connection.Equals("address", StringComparison.OrdinalIgnoreCase) || connection.Equals("direct", StringComparison.OrdinalIgnoreCase) ? Configs.ConnectionAddress
-                : throw new ArgumentException("connection: Steam or Address");
+                : throw new ArgumentException("connection: Steam, Photon or Address");
             Session.Instance.SelectTransport().Forget();
         }
 
@@ -748,7 +757,7 @@ internal static class ControlTools
         {
             ["name"] = Configs.PlayerName, ["port"] = Configs.Port, ["playerId"] = Configs.PlayerId, ["joinAddress"] = Configs.JoinAddress,
             ["roomName"] = Configs.RoomName, ["joinRoom"] = Configs.JoinRoom, ["passwordSet"] = RoomPassword.IsSet, ["listSession"] = Configs.ListSession,
-            ["connection"] = Configs.Connection, ["transport"] = TransportSwitch.UsingSteam ? Configs.ConnectionSteam : Configs.ConnectionAddress, ["steamRunning"] = TransportSwitch.SteamRunning,
+            ["connection"] = Configs.Connection, ["transport"] = Configs.ConnectionName(TransportSwitch.InUse), ["photonRegion"] = Configs.PhotonRegion, ["photonAppIdSet"] = Configs.PhotonAppId.Length > 0, ["steamRunning"] = TransportSwitch.SteamRunning,
             ["settlementPointers"] = Configs.SettlementPointers,
             ["modsTab"] = ModsTab.Report(),
         });
@@ -770,8 +779,11 @@ internal static class ControlTools
             ["inRoom"] = session.InRoom,
             ["isHost"] = session.IsHost,
             ["room"] = session.RoomName,
-            ["transport"] = TransportSwitch.UsingSteam ? Configs.ConnectionSteam : Configs.ConnectionAddress,
+            ["transport"] = Configs.ConnectionName(TransportSwitch.InUse),
             ["connectionSetting"] = Configs.Connection,
+            // N-06: Photon's region as set and as connected (null out of Photon)
+            ["photonRegion"] = Configs.PhotonRegion,
+            ["photonConnectedRegion"] = TransportSwitch.Instance.PhotonLayer.ConnectedRegion,
             ["connection"] = session.Connection.CurrentState.ToString(),
             // E-03: getting back in after a drop
             ["recovery"] = new Dictionary<string, object>

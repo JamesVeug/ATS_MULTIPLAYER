@@ -162,8 +162,9 @@ internal class SessionListPopup : Popup
     private void Refresh()
     {
         m_NextRefresh = Time.realtimeSinceStartup + 0.5f;
-        bool steam = Session.Instance != null && Session.Instance.UsingSteam;
-        m_LookingCaption.text = Words.Get(steam ? Words.ListLookingSteam : Words.ListLooking, Configs.Port);
+        Transport transport = TransportSwitch.InUse;
+        m_LookingCaption.text = transport == Transport.Photon ? Words.Get(Words.ListLookingPhoton, Configs.PhotonRegion)
+            : Words.Get(transport == Transport.Steam ? Words.ListLookingSteam : Words.ListLooking, Configs.Port);
         List<SessionList.Entry> rooms = SessionList.Rooms();
         m_LookingLine.text = SessionList.LastError.Length > 0 ? Words.Get(Words.ListNotNow, SessionList.LastError.TrimEnd('.'))
             : rooms.Count == 0 ? Words.Get(Words.ListNone)

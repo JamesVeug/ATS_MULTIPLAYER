@@ -7,7 +7,8 @@ namespace ATS_Multiplayer;
 
 /// <summary>
 /// N-05: the open sessions, through the shared room list (<see cref="IRoomBrowser"/>) of the connection in use: on Steam
-/// every listed lobby of this mod (the library's <c>SteamService.Browsing.cs</c>), on the address the hosts of the local network that
+/// every listed lobby of this mod (the library's <c>SteamService.Browsing.cs</c>), on Photon every visible room of the Photon
+/// Region's lobby (<c>PhotonService.Browsing.cs</c>, N-06), on the address the hosts of the local network that
 /// answer on the port (the Direct transport's broadcast). A host lists its session with the setting List My Session, with
 /// its name, whether it has a password and the mod's version; this mod's rooms are told from other games' on the same
 /// transport by their "game" value.
@@ -71,6 +72,7 @@ internal static class SessionList
         await session.SelectTransport();
         // The port the local network's hosts are asked on is the Port setting, which reaches the transport here
         session.ApplyConfig();
+        await TransportSwitch.Instance.FollowPhotonSettings(); // N-06: the Photon Region's list, as set now
         IRoomBrowser browser = Browser;
         if (browser == null)
         {
@@ -124,7 +126,7 @@ internal static class SessionList
     public static Dictionary<string, object> Report() => new()
     {
         ["browsing"] = Browsing,
-        ["connection"] = TransportSwitch.UsingSteam ? "Steam" : "Address",
+        ["connection"] = Configs.ConnectionName(TransportSwitch.InUse),
         ["listMySession"] = Configs.ListSession,
         ["hostedListed"] = Browser?.CurrentRoomListed,
         ["lastError"] = LastError,

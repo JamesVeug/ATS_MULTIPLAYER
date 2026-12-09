@@ -236,7 +236,7 @@ internal class PlayersMenu : Popup
         m_Title.text = "Players";
         m_Title.transform.SetSiblingIndex(m_Close.transform.GetSiblingIndex());
 
-        // The host: where the others join (its address, or its Steam room), here rather than on the corner list
+        // The host: where the others join (its address, or its room on Steam or Photon), here rather than on the corner list
         m_Address = Text("Address", label.font, 18f, Ink, 0f);
         m_Address.alignment = TextAlignmentOptions.Center;
         m_CopyAddress = MakeButton("CopyAddress", "Copy the address", () =>
@@ -439,8 +439,8 @@ internal class PlayersMenu : Popup
         m_CopyAddress.gameObject.SetActive(hosting);
         if (hosting)
         {
-            m_Address.text = session.UsingSteam ? $"Your room on Steam: {session.RoomName}" : $"Others join at {session.RoomName}";
-            SetLabel(m_CopyAddress, session.UsingSteam ? "Copy the room's name" : "Copy the address");
+            m_Address.text = session.ByRoomName ? $"Your room on {session.TransportName}: {session.RoomName}" : $"Others join at {session.RoomName}";
+            SetLabel(m_CopyAddress, session.ByRoomName ? "Copy the room's name" : "Copy the address");
             m_Address.transform.SetSiblingIndex(sibling++);
             m_CopyAddress.transform.SetSiblingIndex(sibling++);
         }

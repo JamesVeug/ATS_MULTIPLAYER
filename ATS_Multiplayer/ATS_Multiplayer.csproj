@@ -55,6 +55,12 @@
         <ProjectReference Include="..\UnityRealtimeNetworkService\DirectServiceLayer\DirectServiceLayer.csproj" />
         <!-- The Steam transport on the game's own Steamworks.NET (built against $(GameManaged)\com.rlabrecque.steamworks.net.dll) -->
         <ProjectReference Include="..\UnityRealtimeNetworkService\SteamworksNetLayer\SteamworksNetLayer.csproj" />
+        <!-- N-06: the Photon transport (Exit Games' Photon Cloud), with Photon's Realtime API and client library -->
+        <ProjectReference Include="..\UnityRealtimeNetworkService\PhotonServiceLayer\PhotonServiceLayer.csproj" />
+        <ProjectReference Include="..\UnityRealtimeNetworkService\Photon\Photon.csproj" />
+        <Reference Include="Photon3Unity3D">
+            <HintPath>..\UnityRealtimeNetworkService\Photon\PhotonLibs\Photon3Unity3D.dll</HintPath>
+        </Reference>
     </ItemGroup>
     <Import Project="..\UnityRealtimeNetworkService\Framework\Framework.props" />
 
@@ -66,6 +72,10 @@
             <PluginFile Include="$(OutputPath)HostRelayLayer.dll" />
             <PluginFile Include="$(OutputPath)DirectServiceLayer.dll" />
             <PluginFile Include="$(OutputPath)SteamworksNetLayer.dll" />
+            <!-- N-06: the Photon layer, Photon's Realtime API and Exit Games' client library -->
+            <PluginFile Include="$(OutputPath)PhotonServiceLayer.dll" />
+            <PluginFile Include="$(OutputPath)Photon.dll" />
+            <PluginFile Include="$(OutputPath)Photon3Unity3D.dll" />
             <!-- LiteNetLib (MIT), the Direct transport's UDP library -->
             <PluginFile Include="$(OutputPath)LiteNetLib.dll" />
         </ItemGroup>

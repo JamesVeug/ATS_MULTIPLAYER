@@ -32,6 +32,13 @@ internal static class Words
     public static string ConnectionNoSteam { get; private set; }
     public static string UseSteamButton { get; private set; }
     public static string UseAddressButton { get; private set; }
+    public static string HostCaptionPhoton { get; private set; }
+    public static string HostingPhoton { get; private set; }
+    public static string JoinCaptionPhoton { get; private set; }
+    public static string ConnectionPhoton { get; private set; }
+    public static string UsePhotonButton { get; private set; }
+    public static string SessionsLinePhoton { get; private set; }
+    public static string ListLookingPhoton { get; private set; }
     public static string SessionsCaption { get; private set; }
     public static string AvatarCaption { get; private set; }
     public static string AvatarButton { get; private set; }
@@ -81,6 +88,14 @@ internal static class Words
         ConnectionNoSteam = Add("ConnectionNoSteam", "The host's address (Steam is not running here).");
         UseSteamButton = Add("UseSteamButton", "Use Steam");
         UseAddressButton = Add("UseAddressButton", "Use address");
+        // N-06: Photon, rooms by name in the Photon Region
+        HostCaptionPhoton = Add("HostCaptionPhoton", "Host a room on Photon, named (empty: a random name)");
+        HostingPhoton = Add("HostingPhoton", "Hosting room {0} on Photon. Others join with that name.");
+        JoinCaptionPhoton = Add("JoinCaptionPhoton", "Join a room on Photon by its name");
+        ConnectionPhoton = Add("ConnectionPhoton", "Photon: rooms by name, through Photon's servers ({0}).");
+        UsePhotonButton = Add("UsePhotonButton", "Use Photon");
+        SessionsLinePhoton = Add("SessionsLinePhoton", "Sessions other players host on Photon ({0}).");
+        ListLookingPhoton = Add("ListLookingPhoton", "Sessions other players host on Photon ({0}) and list");
         // P-07: the player's avatar
         AvatarCaption = Add("AvatarCaption", "Your name, and your picture: {0}");
         AvatarButton = Add("AvatarButton", "Picture");

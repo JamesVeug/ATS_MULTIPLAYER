@@ -71,7 +71,7 @@ public class Plugin : BaseUnityPlugin
         root.transform.SetParent(transform);
 
         // The transport: one child holding the IRealtimeLayer everything else looks up, passing every call to the connection
-        // chosen now (N-04, the Connection setting and the Multiplayer screen): Steam (N-01: a lobby found by the room's name,
+        // chosen now (N-04, the Connection setting and the Multiplayer screen): Photon (N-06: a room on Photon's servers by its name), Steam (N-01: a lobby found by the room's name,
         // Steam's relay between the games) or the host's address (the Direct transport: the host listens on Port When
         // Hosting and the others connect to its address)
         TransportSwitch.Create(root.transform);
@@ -85,6 +85,8 @@ public class Plugin : BaseUnityPlugin
         RealtimeConfig config = ScriptableObject.CreateInstance<RealtimeConfig>();
         config.MaxPlayers = 8;
         config.Port = Configs.Port;
+        config.AppId = Configs.PhotonAppId; // N-06: Photon reads its app and region as it connects (Session.ApplyConfig)
+        config.FixedRegion = Configs.PhotonRegionCode;
         manager.SetRealtimeConfig(config);
 
         NetworkEventDispatcher dispatcher = root.AddComponent<NetworkEventDispatcher>();

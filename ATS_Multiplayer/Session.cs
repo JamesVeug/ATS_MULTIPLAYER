@@ -63,15 +63,36 @@ internal class Session : MonoBehaviour
     /// <summary>N-04: the connection in use is Steam.</summary>
     public bool UsingSteam => TransportSwitch.UsingSteam;
 
+    /// <summary>N-06: the connection in use is Photon.</summary>
+    public bool UsingPhoton => TransportSwitch.UsingPhoton;
+
+    /// <summary>N-04, N-06: the connection in use finds a room by its name (Steam, Photon), not by the host's address.</summary>
+    public bool ByRoomName => TransportSwitch.ByRoomName;
+
+    /// <summary>The connection in use, by name as players read it ("Steam", "Photon").</summary>
+    public string TransportName => TransportSwitch.InUse == Transport.Photon ? "Photon" : "Steam";
+
     /// <summary>
-    /// N-04: the connection the setting asks for (Steam whenever it runs, unless the player chose the address), made the one
-    /// in use when nothing is under way: no room, no host or join running, no recovery, not on or changing to the session's
-    /// profile. False when it cannot change now.
+    /// N-04, N-06: the connection the setting would use now: Steam whenever it runs, Photon whenever it has an app id, else the
+    /// host's address.
+    /// </summary>
+    public static Transport TransportWanted()
+    {
+        Transport wanted = Configs.WantedTransport;
+        return wanted == Transport.Steam && !TransportSwitch.SteamRunning ? Transport.Address
+            : wanted == Transport.Photon && !TransportSwitch.PhotonAvailable ? Transport.Address
+            : wanted;
+    }
+
+    /// <summary>
+    /// N-04: the connection the setting asks for (<see cref="TransportWanted"/>), made the one in use when nothing is under way:
+    /// no room, no host or join running, no recovery, not on or changing to the session's profile. False when it cannot change
+    /// now.
     /// </summary>
     public async UniTask<bool> SelectTransport()
     {
-        bool steam = Configs.WantsSteam && TransportSwitch.SteamRunning;
-        if (steam == UsingSteam)
+        Transport wanted = TransportWanted();
+        if (wanted == TransportSwitch.InUse)
         {
             return true;
         }
@@ -81,7 +102,7 @@ internal class Session : MonoBehaviour
             return false;
         }
 
-        return await TransportSwitch.Instance.Select(steam);
+        return await TransportSwitch.Instance.Select(wanted);
     }
 
     public void Init(RealtimeManager manager)
@@ -178,6 +199,9 @@ internal class Session : MonoBehaviour
     {
         RealtimeConfig config = RealtimeManager.Instance.RealtimeConfig;
         config.Port = Configs.Port;
+        // N-06: Photon's app and region, read by its layer as it connects (TransportSwitch.FollowPhotonSettings)
+        config.AppId = Configs.PhotonAppId;
+        config.FixedRegion = Configs.PhotonRegionCode;
         RealtimeManager.Instance.SetRealtimeConfig(config);
         m_Connection.SetPlayerDetails(LocalProperties());
     }
@@ -200,7 +224,7 @@ internal class Session : MonoBehaviour
             return "this game is still leaving the last session";
         }
 
-        if (hosting && !UsingSteam && Configs.Port == 0)
+        if (hosting && TransportWanted() == Transport.Address && Configs.Port == 0)
         {
             return "the setting Port When Hosting is not a number from 1024 to 65535";
         }
@@ -230,11 +254,12 @@ internal class Session : MonoBehaviour
         try
         {
             ApplyConfig();
+            await TransportSwitch.Instance.FollowPhotonSettings();
             SessionList.ListHostedRoom(); // N-05: in the open sessions' list, or not
-            // N-02: on Steam the room has the host's name for it (or a random one); on the address it is the address
-            Result result = await m_Connection.CreateRoom(UsingSteam && Configs.RoomName.Length > 0 ? Configs.RoomName : null, allowRetrying: false);
+            // N-02: on Steam and Photon the room has the host's name for it (or a random one); on the address it is the address
+            Result result = await m_Connection.CreateRoom(ByRoomName && Configs.RoomName.Length > 0 ? Configs.RoomName : null, allowRetrying: false);
             Tell(result.Successful
-                ? UsingSteam ? $"Hosting room {RoomName} on Steam. Others join with that name." : "Hosting a session. Your address is in the Players menu and the Multiplayer screen."
+                ? ByRoomName ? $"Hosting room {RoomName} on {TransportName}. Others join with that name." : "Hosting a session. Your address is in the Players menu and the Multiplayer screen."
                 : $"Could not host: {result.Message}");
             return result;
         }
@@ -260,7 +285,7 @@ internal class Session : MonoBehaviour
 
         if (string.IsNullOrWhiteSpace(address))
         {
-            return Result.Failure(-1, UsingSteam ? "give the name of the host's room" : "give the host's address, like 192.168.1.20:7777");
+            return Result.Failure(-1, TransportWanted() != Transport.Address ? "give the name of the host's room" : "give the host's address, like 192.168.1.20:7777");
         }
 
         await SelectTransport();
@@ -269,6 +294,7 @@ internal class Session : MonoBehaviour
         try
         {
             ApplyConfig();
+            await TransportSwitch.Instance.FollowPhotonSettings();
             m_Connection.SetRoomToAutoJoin(address.Trim());
             Tell($"Joining {address.Trim()}…");
             Result joined = await m_Connection.JoinRoom(allowRetrying: false);

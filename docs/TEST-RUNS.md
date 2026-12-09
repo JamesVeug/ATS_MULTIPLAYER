@@ -2,6 +2,26 @@
 
 What has been seen working in the running game, newest first. Two copies on one machine through the ATS_MCP harness unless a run says otherwise (`CLAUDE.md`, Testing a change).
 
+## 2026-12-09: Photon as a third connection (N-06)
+
+Game 1.11.5R, mod 0.1.0, the library at its main with the Photon layer. Host instance 2 on `MCP Test Tutorial`, guest instance 3 on `MCP Test 2`, both set to Photon with `configure {connection: 'photon'}` (USA, East, the built-in app id). Three runs (`mp_start` twice, then `MP_HOST_MENU=true`).
+
+| Check | Seen |
+|---|---|
+| Host on Photon from the world map, room `atsphotontest` | "Hosting room atsphotontest on Photon. Others join with that name."; status transport Photon, connected region `us` |
+| Join by the room's name from the guest's menu | Joined; world fingerprints equal (c838c476884a6423) |
+| The host embarks (`world_embark`); the guest follows | Both in Royal Woodlands; host paused: all 30 parts equal, 326 checks passed, 0 repairs; 1.9 KB/s from the host at 1x |
+| The guest leaves, and joins the running settlement by name | Back on its own profile; joined into the settlement, 30 parts equal |
+| The guest asks for 2x (Guests May Pause on) | Both clocks at speed 2 |
+| The host closes the session | The guest at its menu on its own profile |
+| Find on Photon (`sessions {open}`) | The host's room listed with its name, host, avatar, 1 of 8; after the library's fix, closed and opened again still listed (before it: "The room list is not available", then nothing) |
+| Join from the list (`press_join`) | Joined the host's world map, fingerprints equal (41f8287f0ce60cec) |
+| The players panel's ping (the user: "the multiplayer overlay doesn't show players ping"; `PhotonPingServer` added) | Guest: 207 ms on both games (the round trip to Photon's server) |
+| Regression: the address | Hosted 192.168.68.108:7777, joined, fingerprints equal |
+| Regression: Steam | Hosted room `atssteamtest`: a lobby made |
+
+Not seen: two computers, a region other than USA, East, a Photon App Id of the player's own, the Multiplayer screen's connection button pressed for real (the harness's `configure` changes the setting), `test_drop` on Photon.
+
 ## 2026-12-09: the user's third bug list (B-03)
 
 Game 1.11.5R, mod 0.1.0, Direct transport, 127.0.0.1:7777, started with `mp_play`. Host instance 2 on `MCP Test Tutorial` (the play test's settlement won, back on the world map; a new one embarked: Royal Woodlands, Settler), guest instance 3 on `MCP Test 2`. The play test's logs were read first (the harvest tool's end, the trades, the moves).
