@@ -129,7 +129,20 @@ internal class ActionSyncService : ANetworkService
 
     private void OnAnswer(ActionAnswerNetworkEvent answer)
     {
-        if (m_RealtimeLayer.LocalPlayerIsHost || !m_Pending.TryGetValue(answer.Id, out Pending pending))
+        if (m_RealtimeLayer.LocalPlayerIsHost)
+        {
+            return;
+        }
+
+        if (answer.Id == 0)
+        {
+            // Another player's action, done by the host: its outcome has come with the state, and this game's open panel
+            // may show the same object
+            GuestPanels.RedrawSoon();
+            return;
+        }
+
+        if (!m_Pending.TryGetValue(answer.Id, out Pending pending))
         {
             return;
         }
@@ -156,6 +169,7 @@ internal class ActionSyncService : ANetworkService
     {
         GuestGhosts.Update();
         GuestPanels.Update();
+        PickPopups.Update();
         Votes.Update();
         VoteMarks.Update();
         if (m_Pending.Count == 0)
@@ -208,15 +222,7 @@ internal class ActionSyncService : ANetworkService
         if (reason == null)
         {
             m_HostDone++;
-            // P-04: the other games told what was done
-            try
-            {
-                ChatService.Instance?.HostNotice(asker, request.Kind, JObject.Parse(request.Args), request.Label);
-            }
-            catch (Exception e)
-            {
-                Plugin.Log.LogWarning($"Could not tell the others of {request.Kind}: {e.Message}");
-            }
+            // P-04's notice of every action is gone (the user, 2026-12-08: only the picks, which come seldom, are told: Votes)
         }
         else
         {
@@ -225,6 +231,21 @@ internal class ActionSyncService : ANetworkService
 
         m_LastAnswer = $"{asker?.Name} {request.Kind}: {reason ?? "done"}";
         Session.Trace($"{asker?.Name} asked {request.Kind} {request.Args}: {reason ?? "done"}.");
+        if (reason == null)
+        {
+            // What the action changed goes to every guest now, ahead of the answer on the same channel (not at the parts'
+            // next looks); then each game's open panel is shown again for its object: the asker's on the answer, the other
+            // guests' on a done-by-another answer (id 0), the host's here
+            Session.Instance?.State?.HostFlushNow();
+            int[] others = m_RealtimeLayer.ActivePlayers.Where(p => !p.IsLocal && p.ActorID != asker?.ActorID).Select(p => p.ActorID).ToArray();
+            if (others.Length > 0)
+            {
+                m_RealtimeLayer.SendCustomPacket(AtsPackets.ActionAnswer, new ActionAnswerNetworkEvent(m_NetworkDispatcher.CreatePacket(), 0, true, "").Serialize(), others);
+            }
+
+            GuestPanels.RedrawSoon();
+        }
+
         if (asker != null)
         {
             m_RealtimeLayer.SendCustomPacket(AtsPackets.ActionAnswer, new ActionAnswerNetworkEvent(m_NetworkDispatcher.CreatePacket(), request.Id, reason == null, reason ?? "").Serialize(), asker.ActorID);

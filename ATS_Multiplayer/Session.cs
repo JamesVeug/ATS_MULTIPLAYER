@@ -29,6 +29,12 @@ internal class Session : MonoBehaviour
     private bool m_ReturnFailed;
     private float m_NextTransportCheck;
 
+    // U-03: the name the others have, and a changed one waiting for the typing to stop
+    private string m_NameSent;
+    private string m_NamePending;
+    private float m_NamePendingSince;
+    private const float NameSettleSeconds = 0.8f;
+
     /// <summary>A host or join started here is still running.</summary>
     public bool Busy { get; private set; }
 
@@ -228,7 +234,7 @@ internal class Session : MonoBehaviour
             // N-02: on Steam the room has the host's name for it (or a random one); on the address it is the address
             Result result = await m_Connection.CreateRoom(UsingSteam && Configs.RoomName.Length > 0 ? Configs.RoomName : null, allowRetrying: false);
             Tell(result.Successful
-                ? UsingSteam ? $"Hosting room {RoomName} on Steam. Others join with that name." : $"Hosting a session at {RoomName}. Others join with that address."
+                ? UsingSteam ? $"Hosting room {RoomName} on Steam. Others join with that name." : "Hosting a session. Your address is in the Players menu and the Multiplayer screen."
                 : $"Could not host: {result.Message}");
             return result;
         }
@@ -358,6 +364,8 @@ internal class Session : MonoBehaviour
             return;
         }
 
+        WatchName();
+
         // N-04: the connection follows the setting whenever nothing is under way (Steam starts a moment after the mods load)
         if (Time.realtimeSinceStartup >= m_NextTransportCheck)
         {
@@ -398,6 +406,50 @@ internal class Session : MonoBehaviour
         }
     }
 
+    /// <summary>
+    /// U-03: a name changed in the settings (the Mods tab sets it at every key) reaches the others once the typing stops:
+    /// the relay's player details (every game's player list, pointers and chat), and the host's listing.
+    /// </summary>
+    private void WatchName()
+    {
+        string name = Configs.PlayerName;
+        if (!InRoom || m_NameSent == null)
+        {
+            m_NameSent = name; // ApplyConfig gives it with the host or join
+            m_NamePending = null;
+            return;
+        }
+
+        if (name == m_NameSent)
+        {
+            m_NamePending = null;
+            return;
+        }
+
+        float now = Time.realtimeSinceStartup;
+        if (name != m_NamePending)
+        {
+            m_NamePending = name;
+            m_NamePendingSince = now;
+            return;
+        }
+
+        if (now - m_NamePendingSince < NameSettleSeconds)
+        {
+            return;
+        }
+
+        m_NameSent = name;
+        m_NamePending = null;
+        m_Connection.SetPlayerDetails(new PlayerProperties { Name = name });
+        if (IsHost)
+        {
+            SessionList.ListHostedRoom();
+        }
+
+        Plugin.Log.LogInfo($"[Session] This player's name is now {name}: told to the others.");
+    }
+
     private async UniTaskVoid ReturnHome()
     {
         m_ReturningHome = true;
@@ -435,6 +487,20 @@ internal class Session : MonoBehaviour
             m_ReturningHome = false;
             m_StrandedSince = -1f;
         }
+    }
+
+    /// <summary>
+    /// A guest's round trip to the host as its game measured and told it ("&lt;1 ms" on a local network, where the transport
+    /// reads whole milliseconds); null until one has been told.
+    /// </summary>
+    public static string PingText(IPlayer player)
+    {
+        if (player?.Properties == null || !player.Properties.TryGetProperty(PlayerPropertyTypes.Ping, out long ping) || ping < 0)
+        {
+            return null;
+        }
+
+        return ping == 0 ? "<1 ms" : $"{ping} ms";
     }
 
     /// <summary>The players in the room, the host first.</summary>

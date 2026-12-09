@@ -30,16 +30,22 @@ internal static class ControlTools
             "{\"type\":\"object\",\"properties\":{\"address\":{\"type\":\"string\"}},\"required\":[\"address\"]}",
             args => Start("join", () => Session.Instance.Join(Str(args, "address") ?? throw new ArgumentException("give {address}"))));
         Add(addTool, "leave", "Leave the session (a host closes it). A guest's game goes back to its own profile.", false, null, _ => Start("leave", () => Session.Instance.Leave()));
-        Add(addTool, "configure", "Set this copy's player name, the port it hosts on, its player ID (two copies on one machine need different ports to host and different IDs), or the address the Multiplayer screen's Join field starts with ({joinAddress}); {picks}: the host's Picks setting (vote, host or anyone, as its dropdown's choices); {connection: Steam | Address}: the Connection setting (N-04), the connection in use at once out of a session (Steam only when Steam runs in this copy); N-02: {roomName} (hosting on Steam), {joinRoom} (the Steam room the Join field starts with), {password} (the session's password: asked when hosting, given when joining; empty for none).", false,
-            "{\"type\":\"object\",\"properties\":{\"name\":{\"type\":\"string\"},\"port\":{\"type\":\"integer\"},\"playerId\":{\"type\":\"string\"},\"joinAddress\":{\"type\":\"string\"},\"picks\":{\"type\":\"string\"},\"connection\":{\"type\":\"string\"},\"roomName\":{\"type\":\"string\"},\"joinRoom\":{\"type\":\"string\"},\"password\":{\"type\":\"string\"}}}",
+        Add(addTool, "configure", "Set this copy's player name, the port it hosts on, its player ID (two copies on one machine need different ports to host and different IDs), or the address the Multiplayer screen's Join field starts with ({joinAddress}); {picks}: the host's Picks setting (vote, host or anyone, as its dropdown's choices); {connection: Steam | Address}: the Connection setting (N-04), the connection in use at once out of a session (Steam only when Steam runs in this copy); N-02: {roomName} (hosting on Steam), {joinRoom} (the Steam room the Join field starts with), {password} (the session's password: asked when hosting, given when joining; empty for none); B-02: {settlementPointers} (the others' pointers drawn in a settlement).", false,
+            "{\"type\":\"object\",\"properties\":{\"name\":{\"type\":\"string\"},\"port\":{\"type\":\"integer\"},\"playerId\":{\"type\":\"string\"},\"joinAddress\":{\"type\":\"string\"},\"picks\":{\"type\":\"string\"},\"connection\":{\"type\":\"string\"},\"roomName\":{\"type\":\"string\"},\"joinRoom\":{\"type\":\"string\"},\"password\":{\"type\":\"string\"},\"settlementPointers\":{\"type\":\"boolean\"}}}",
             Configure);
-        Add(addTool, "players", "U-04: the players panel as this game shows it (shown or hidden, its title, each player with the host's mark and the round trip, where the host is, the votes, its buttons, the latest notice); {visible: true|false} shows or hides it, as the Players Key does.", false,
-            "{\"type\":\"object\",\"properties\":{\"visible\":{\"type\":\"boolean\"}}}",
+        Add(addTool, "players", "U-04: the players panel as this game shows it (shown or hidden, its title, each player with the host's mark and the round trip, where the host is, the votes, its buttons, the latest notice); {visible: true|false} shows or hides it, as the Players Key does; {fold: true|false} folds it to its title, as a click on the title does (B-02).", false,
+            "{\"type\":\"object\",\"properties\":{\"visible\":{\"type\":\"boolean\"},\"fold\":{\"type\":\"boolean\"}}}",
             args =>
             {
                 if (Parse(args).Value<bool?>("visible") is { } visible)
                 {
                     PlayersPanel.Instance.Visible = visible;
+                }
+
+                // B-02: folded to its title or not, as a click on the title does
+                if (Parse(args).Value<bool?>("fold") is { } fold)
+                {
+                    PlayersPanel.Folded = fold;
                 }
 
                 return Json(PlayersPanel.Instance.Report());
@@ -204,7 +210,7 @@ internal static class ControlTools
             "{\"type\":\"object\",\"properties\":{\"loopback\":{\"type\":\"array\",\"items\":{\"type\":\"integer\"}},\"reliable\":{\"type\":\"boolean\"},\"invite\":{\"type\":\"boolean\"},\"friendJoin\":{\"type\":\"string\"},\"allowOwnAccount\":{\"type\":\"boolean\"},\"source\":{\"type\":\"string\"}}}",
             args =>
             {
-                Steam.SteamService steam = TransportSwitch.Instance.SteamLayer;
+                RealtimeService.Scripts.SteamworksNetLayer.SteamService steam = TransportSwitch.Instance.SteamLayer;
                 if (!TransportSwitch.SteamRunning)
                 {
                     throw new InvalidOperationException("Steam is not running in this game");
@@ -242,8 +248,8 @@ internal static class ControlTools
             "{\"type\":\"object\",\"properties\":{\"action\":{\"type\":\"string\"}},\"required\":[\"action\"]}",
             TestGuestAction);
         Add(addTool, "pointers", "P-01, P-02: this game's pointer (where it is: the world map, a settlement or hidden, and its ground position) and the other players' as this game shows them (their place, position, how long ago, whether shown and where on the screen).", true, null, _ => Json(Session.Instance.Pointers.Report()));
-        Add(addTool, "test_activity", "TEST AID (P-03), in a settlement: this game's player does something the others see, through the game's own controls (the harness moves no mouse on an unfocused copy): {pick: id} a building picked as a click does (its panel opens; 0 closes it), {harvest: true, cancel: false} the harvest panel's first slot of that kind clicked (its circle follows this game's mouse; false leaves the tool), {plan: 'building'} the build menu's building clicked (its plan follows the mouse; '' gives it up), {remove: true} the remove tool's button (false leaves it), {hover: id} that building counted as under the pointer by the remove tool's indicator (the game sets its hover from the real mouse every frame; 0: the mouse's again). Answers with pointers (this game's activity and the others' as shown).", false,
-            "{\"type\":\"object\",\"properties\":{\"pick\":{\"type\":\"integer\"},\"harvest\":{\"type\":\"boolean\"},\"cancel\":{\"type\":\"boolean\"},\"plan\":{\"type\":\"string\"},\"remove\":{\"type\":\"boolean\"},\"hover\":{\"type\":\"integer\"}}}",
+        Add(addTool, "test_activity", "TEST AID (P-03), in a settlement: this game's player does something the others see, through the game's own controls (the harness moves no mouse on an unfocused copy): {pick: id} a building picked as a click does (its panel opens; 0 closes it), {harvest: true, cancel: false} the harvest panel's first slot of that kind clicked (its circle follows this game's mouse; false leaves the tool), {plan: 'building'} the build menu's building clicked (its plan follows the mouse; '' gives it up), {remove: true} the remove tool's button (false leaves it), {hover: id} that building counted as under the pointer by the remove tool's indicator (the game sets its hover from the real mouse every frame; 0: the mouse's again); B-02: {at: [x, y]} plans held at that field instead of the mouse's ([] the mouse again), {click: true} the world counted as clicked in this frame (before {plan}: the build menu places it there and, for a repeatable building, starts the next at once as a real click does). Answers with pointers (this game's activity and the others' as shown) and the ghosts.", false,
+            "{\"type\":\"object\",\"properties\":{\"pick\":{\"type\":\"integer\"},\"harvest\":{\"type\":\"boolean\"},\"cancel\":{\"type\":\"boolean\"},\"plan\":{\"type\":\"string\"},\"remove\":{\"type\":\"boolean\"},\"hover\":{\"type\":\"integer\"},\"at\":{\"type\":\"array\",\"items\":{\"type\":\"integer\"}},\"click\":{\"type\":\"boolean\"}}}",
             args =>
             {
                 JObject json = Parse(args);
@@ -282,6 +288,19 @@ internal static class ControlTools
                         game.ModeService.HarvestSlotUnselected();
                         done.Add("harvest tool left");
                     }
+                }
+
+                // B-02: plans held at a field instead of the mouse ([] lets them follow it again); the world clicked in this frame
+                if (json["at"] is JArray at)
+                {
+                    Patches.TestPlacing_Patches.At = at.Count >= 2 ? new Vector2Int((int)at[0], (int)at[1]) : null;
+                    done.Add(at.Count >= 2 ? $"plans held at {at[0]},{at[1]}" : "plans follow the mouse");
+                }
+
+                if (json.Value<bool?>("click") == true)
+                {
+                    Patches.TestPlacing_Patches.ClickFrame = Time.frameCount;
+                    done.Add("the world clicked in this frame");
                 }
 
                 if (json.Value<string>("plan") is { } plan)
@@ -324,6 +343,7 @@ internal static class ControlTools
 
                 Dictionary<string, object> report = Session.Instance.Pointers.Report();
                 report["done"] = done;
+                report["ghosts"] = GuestGhosts.Report();
                 return Json(report);
             });
         Add(addTool, "test_pointer", "TEST AID (P-01, P-02): this game's pointer put at the ground position {x, y, z} (the world map's plane is z = 0, a settlement's y = 0) instead of the mouse's, sent even while the window is unfocused; {clear: true} the mouse again. Answers with pointers.", false,
@@ -334,6 +354,23 @@ internal static class ControlTools
                 Session.Instance.Pointers.TestPosition = json.Value<bool?>("clear") == true ? null
                     : new Vector3(json.Value<float?>("x") ?? 0f, json.Value<float?>("y") ?? 0f, json.Value<float?>("z") ?? 0f);
                 return Json(Session.Instance.Pointers.Report());
+            });
+        Add(addTool, "window", "TEST AID, for a person playing two copies: this game's window made {width} x {height} pixels (default 1920 x 1080) and windowed, then moved to {x, y} (pixels from the top left of display {display}: an index in the answer's displays, by default the one it is on) when either is given. For this run only: the game's own settings (Options) keep their resolution. {read: true} changes nothing. Answers with the window and the displays.", false,
+            "{\"type\":\"object\",\"properties\":{\"width\":{\"type\":\"integer\"},\"height\":{\"type\":\"integer\"},\"x\":{\"type\":\"integer\"},\"y\":{\"type\":\"integer\"},\"display\":{\"type\":\"integer\"},\"read\":{\"type\":\"boolean\"}}}",
+            args =>
+            {
+                JObject json = Parse(args);
+                if (json.Value<bool?>("read") != true)
+                {
+                    Screen.SetResolution(json.Value<int?>("width") ?? 1920, json.Value<int?>("height") ?? 1080, FullScreenMode.Windowed);
+                    int? x = json.Value<int?>("x"), y = json.Value<int?>("y");
+                    if (x.HasValue || y.HasValue)
+                    {
+                        MoveWindowLater(json.Value<int?>("display"), new Vector2Int(x ?? 0, y ?? 0)).Forget();
+                    }
+                }
+
+                return Json(WindowReport());
             });
         Add(addTool, "embark_mirror", "W-05: the embark screen this game shows (closed, or its field, difficulty, caravan, effects and goods picked, town name) and, on a guest, the host's as last received, whether they are the same, and how many of the guest's own picks were refused.", true, null, _ => Json(EmbarkMirror.Report()));
         Add(addTool, "test_drop", "TEST AID (E-03), on a guest: its connection to the host lost as a network failure would (the socket closed without a word), and the network kept away for {seconds} (default 10). The game tries to get back in (status: recovery) and, once in, is sent the host's world and settlement again.", false,
@@ -571,6 +608,36 @@ internal static class ControlTools
 
     private static string Json(object value) => JsonConvert.SerializeObject(value);
 
+    /// <summary>The window tool's move: a few frames after the resize, which Unity applies at the end of its frame.</summary>
+    private static async UniTaskVoid MoveWindowLater(int? display, Vector2Int at)
+    {
+        await UniTask.DelayFrame(5);
+        List<DisplayInfo> displays = new List<DisplayInfo>();
+        Screen.GetDisplayLayout(displays);
+        DisplayInfo target = display is int i && i >= 0 && i < displays.Count ? displays[i] : Screen.mainWindowDisplayInfo;
+        Screen.MoveMainWindowTo(target, at);
+    }
+
+    private static Dictionary<string, object> WindowReport()
+    {
+        List<DisplayInfo> displays = new List<DisplayInfo>();
+        Screen.GetDisplayLayout(displays);
+        return new Dictionary<string, object>
+        {
+            ["width"] = Screen.width,
+            ["height"] = Screen.height,
+            ["mode"] = Screen.fullScreenMode.ToString(),
+            ["position"] = new[] { Screen.mainWindowPosition.x, Screen.mainWindowPosition.y },
+            ["display"] = Screen.mainWindowDisplayInfo.name,
+            ["displays"] = displays.Select(d => new Dictionary<string, object>
+            {
+                ["name"] = d.name,
+                ["size"] = new[] { d.width, d.height },
+                ["workArea"] = new[] { d.workArea.x, d.workArea.y, d.workArea.width, d.workArea.height },
+            }).ToList(),
+        };
+    }
+
     /// <summary>Starts a host, join or leave; its outcome shows in status (lastOperation, lastResult).</summary>
     private static string Start(string name, Func<UniTask<Result>> operation)
     {
@@ -652,6 +719,12 @@ internal static class ControlTools
             Configs.ListSession = listSession;
         }
 
+        // B-02: the other players' pointers in a settlement
+        if (json.Value<bool?>("settlementPointers") is { } settlementPointers)
+        {
+            Configs.SettlementPointers = settlementPointers;
+        }
+
         if (json.Value<string>("joinRoom") is { } joinRoom)
         {
             Configs.JoinRoom = joinRoom;
@@ -676,6 +749,8 @@ internal static class ControlTools
             ["name"] = Configs.PlayerName, ["port"] = Configs.Port, ["playerId"] = Configs.PlayerId, ["joinAddress"] = Configs.JoinAddress,
             ["roomName"] = Configs.RoomName, ["joinRoom"] = Configs.JoinRoom, ["passwordSet"] = RoomPassword.IsSet, ["listSession"] = Configs.ListSession,
             ["connection"] = Configs.Connection, ["transport"] = TransportSwitch.UsingSteam ? Configs.ConnectionSteam : Configs.ConnectionAddress, ["steamRunning"] = TransportSwitch.SteamRunning,
+            ["settlementPointers"] = Configs.SettlementPointers,
+            ["modsTab"] = ModsTab.Report(),
         });
     }
 

@@ -46,4 +46,4 @@ In the game's options, the Mods tab, under Multiplayer:
 
 `CLAUDE.md` has the build, how the mod works and how to test it with two copies of the game on one machine; `docs/BACKLOG.md` the ordered tasks; `docs/TEST-RUNS.md` what has been seen working.
 
-The mod is built on network code shared with the Tales of the Shire mod, the `UnityRealtimeNetworkService` submodule (run `git submodule update --init` after a clone): the transports (`RealtimeService`, `HostRelayLayer`, `DirectServiceLayer`, with LiteNetLib, MIT) and the framework for rooms, players and packets.
+The mod is built on the `UnityRealtimeNetworkService` network library, a submodule (run `git submodule update --init` after a clone): the transports (`RealtimeService`, `HostRelayLayer`, `DirectServiceLayer`, with LiteNetLib, MIT) and the framework for rooms, players and packets.

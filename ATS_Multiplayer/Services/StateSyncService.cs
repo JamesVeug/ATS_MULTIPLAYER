@@ -85,6 +85,7 @@ internal class StateSyncService : ANetworkService
     // Q-01: the host's settlement has ended and every part was sent at once, the result last
     private bool m_EndFlushed;
     private int m_EndFlushes;
+    private int m_ActionFlushes;
     private int m_Repairs;
     private string m_LastRepair = "";
 
@@ -226,46 +227,7 @@ internal class StateSyncService : ANetworkService
             }
 
             host.NextLook = Mathf.Max(host.NextLook + part.Interval, now + part.Interval * 0.5f);
-            System.Diagnostics.Stopwatch watch = System.Diagnostics.Stopwatch.StartNew();
-            JToken change;
-            int baseVersion;
-            try
-            {
-                if (host.SendWhole || host.Version == 0)
-                {
-                    change = part.Whole(state);
-                    baseVersion = -1;
-                    host.SendWhole = false;
-                    host.Wholes++;
-                }
-                else
-                {
-                    change = part.Change(state);
-                    host.LastMs = watch.Elapsed.TotalMilliseconds;
-                    host.MaxMs = Math.Max(host.MaxMs, host.LastMs);
-                    if (change == null)
-                    {
-                        continue;
-                    }
-
-                    baseVersion = host.Version;
-                    host.Changes++;
-                }
-            }
-            catch (Exception e)
-            {
-                LogError($"Could not read state part {part.Name}: {e}");
-                host.NextLook = now + 10f;
-                host.SendWhole = true;
-                continue;
-            }
-
-            host.Version++;
-            byte[] data = new StatePartNetworkEvent(m_NetworkDispatcher.CreatePacket(), key, part.Name, baseVersion, host.Version, change).Serialize();
-            host.Bytes += data.Length;
-            host.LastBytes = data.Length;
-            SyncMeter.Sent(data.Length * guests.Length);
-            m_RealtimeLayer.SendCustomPacket(AtsPackets.StatePart, data, guests);
+            SendPart(part, host, key, guests, state, now, flush);
         }
 
         if (now >= m_NextCheck)
@@ -273,6 +235,91 @@ internal class StateSyncService : ANetworkService
             m_NextCheck = now + CheckInterval;
             SendCheck(key, guests);
         }
+    }
+
+    /// <summary>
+    /// One part looked at on the host and what changed sent (the whole part when it is owed one). <paramref name="readAll"/>:
+    /// a large part read whole rather than a slice (<see cref="StatePart.ChangeAll"/>).
+    /// </summary>
+    private void SendPart(StatePart part, HostPart host, string key, int[] guests, SettlementState state, float now, bool readAll)
+    {
+        System.Diagnostics.Stopwatch watch = System.Diagnostics.Stopwatch.StartNew();
+        JToken change;
+        int baseVersion;
+        try
+        {
+            if (host.SendWhole || host.Version == 0)
+            {
+                change = part.Whole(state);
+                baseVersion = -1;
+                host.SendWhole = false;
+                host.Wholes++;
+            }
+            else
+            {
+                change = readAll ? part.ChangeAll(state) : part.Change(state);
+                host.LastMs = watch.Elapsed.TotalMilliseconds;
+                host.MaxMs = Math.Max(host.MaxMs, host.LastMs);
+                if (change == null)
+                {
+                    return;
+                }
+
+                baseVersion = host.Version;
+                host.Changes++;
+            }
+        }
+        catch (Exception e)
+        {
+            LogError($"Could not read state part {part.Name}: {e}");
+            host.NextLook = now + 10f;
+            host.SendWhole = true;
+            return;
+        }
+
+        host.Version++;
+        byte[] data = new StatePartNetworkEvent(m_NetworkDispatcher.CreatePacket(), key, part.Name, baseVersion, host.Version, change).Serialize();
+        host.Bytes += data.Length;
+        host.LastBytes = data.Length;
+        SyncMeter.Sent(data.Length * guests.Length);
+        m_RealtimeLayer.SendCustomPacket(AtsPackets.StatePart, data, guests);
+    }
+
+    /// <summary>
+    /// The host, right after doing a guest's action (<see cref="ActionSyncService"/>): every part read whole (no slice) and
+    /// what changed sent at once, before the answer goes, on the same reliable channel. So a guest has the action's outcome
+    /// when the answer reaches it (its open panel is shown again then: <see cref="GuestPanels"/>), instead of up to a second
+    /// or two later as the parts' own looks come round (the user, 2026-12-08: workers and recipes were slow to show).
+    /// </summary>
+    public void HostFlushNow()
+    {
+        if (!m_RealtimeLayer.HasJoinedRoom || !m_RealtimeLayer.LocalPlayerIsHost)
+        {
+            return;
+        }
+
+        string key = SettlementSyncService.SettlementKey();
+        if (key == null || key != m_HostKey)
+        {
+            return;
+        }
+
+        int[] guests = m_RealtimeLayer.ActivePlayers.Where(p => !p.IsLocal).Select(p => p.ActorID).ToArray();
+        if (guests.Length == 0)
+        {
+            return;
+        }
+
+        SyncMeter.Measure("state", () =>
+        {
+            SettlementState state = State();
+            float now = Time.unscaledTime;
+            foreach (StatePart part in StateParts.All)
+            {
+                SendPart(part, m_Host[part.Name], key, guests, state, now, true);
+            }
+        });
+        m_ActionFlushes++;
     }
 
     /// <summary>
@@ -610,6 +657,7 @@ internal class StateSyncService : ANetworkService
             ["requestsReceived"] = m_RequestsReceived,
             ["looksDeferred"] = m_Deferred,
             ["endFlushes"] = m_EndFlushes,
+            ["actionFlushes"] = m_ActionFlushes,
             ["host"] = m_Host.ToDictionary(p => p.Key, p => (object)new Dictionary<string, object>
             {
                 ["version"] = p.Value.Version,

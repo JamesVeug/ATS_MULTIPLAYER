@@ -1,4 +1,5 @@
 using Eremite.View.Menu.Pick;
+using Eremite.WorldMap;
 using Eremite.WorldMap.UI;
 using HarmonyLib;
 
@@ -20,6 +21,25 @@ internal static class EmbarkMirror_Patches
     [HarmonyPatch(typeof(EmbarkScreen), nameof(EmbarkScreen.Show))]
     [HarmonyFinalizer]
     private static void Shown() => s_Showing = false;
+
+    /// <summary>
+    /// A guest's own click on a field it could embark on opens nothing: the host chooses where to embark, and its embark
+    /// screen opens on the guest as the host opens it (the mirror opens it by the field's event, not by this).
+    /// </summary>
+    [HarmonyPatch(typeof(WorldMap), nameof(WorldMap.Pick))]
+    [HarmonyPrefix]
+    private static bool FieldPicked() => EmbarkMirror.LetGuestPick("choose where to embark");
+
+    /// <summary>The Embark button greyed on a guest (pressing it is refused, SessionProfile_Patches).</summary>
+    [HarmonyPatch(typeof(BuildingsPickScreen), nameof(BuildingsPickScreen.ShouldConfirmBeInteractable))]
+    [HarmonyPostfix]
+    private static void EmbarkButton(ref bool __result)
+    {
+        if (EmbarkMirror.GuestScreen)
+        {
+            __result = false;
+        }
+    }
 
     [HarmonyPatch(typeof(EmbarkScreen), nameof(EmbarkScreen.CancelClicked))]
     [HarmonyPrefix]

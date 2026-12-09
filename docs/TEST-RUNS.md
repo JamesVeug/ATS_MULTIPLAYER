@@ -2,6 +2,68 @@
 
 What has been seen working in the running game, newest first. Two copies on one machine through the ATS_MCP harness unless a run says otherwise (`CLAUDE.md`, Testing a change).
 
+## 2026-12-09: the user's third bug list (B-03)
+
+Game 1.11.5R, mod 0.1.0, Direct transport, 127.0.0.1:7777, started with `mp_play`. Host instance 2 on `MCP Test Tutorial` (the play test's settlement won, back on the world map; a new one embarked: Royal Woodlands, Settler), guest instance 3 on `MCP Test 2`. The play test's logs were read first (the harvest tool's end, the trades, the moves).
+
+| Check | Seen |
+|---|---|
+| The players panel | At the top left, right of the population bar, its top level with the bar's (screenshot) |
+| The host sacrifices wood at the hearth (`hearth_sacrifice`), then stops | The hearth view's shield on, then off, on the guest |
+| A site the host placed (Woodcutters' Camp, 64,58), moved by the guest (`build_move`) to 70,58 | The host moved it; the guest's grid as the host's: 64-65,58-59 free, 70-71,58-59 the camp. The guest's path over the old fields (`road_place`): asked, the host built 4 path sites |
+| The guest's storage panel open, the harvest slot picked, a tree marked | After the host's answer the panel was shown again 3 times; the harvest tool stayed on |
+| Picks "anyone"; the blueprint window open on both; the guest's Reroll (the window's own) | Both windows stayed open with the new options; then a pick of the guest's: both showed the next pick (2 left) |
+| The trader's panel open on both (a trading post spawned, the trader called); the guest's trade through its own panel (offers set, its Confirm) | The guest's panel at once with the village's goods after the trade (Meat 5) and the trader's (Roots 44), the host's panel the same |
+| The host's trade while the guest's panel holds 3 Meat on the table | The guest's panel: its Eggs 30 to 20, the trader's Berries 50 to 47, its 3 Meat still offered |
+| The guest's panel opened while the next trader was on its way, the trader called | Switched to the trader's wares as it arrived (screenshot) |
+| State checks | 426 passed, no repair; one error on each game, the game's own menu generator during the profile switch |
+
+Found: the game's `TraderPanel.Instance` was not the panel shown on the guest (the follow never ran): the shown one is found among the scene's trader panels. A guest's panel opened as the trader arrived said it was on its way: the arrival is followed too. After `test_host_save` and a restart the host's settlement was back at its start (time 0, no trading post): not looked at.
+
+Not checked: the workshop worker panel's guard (no workshop in the run); the old build's path failure itself (not reproduced; the fix is seen).
+
+## 2026-12-09: the user's second bug list (B-02)
+
+Game 1.11.5R, mod 0.1.0, Direct transport, 127.0.0.1:7777. Host instance 2 on `MCP Test Tutorial`, guest instance 3 on `MCP Test 2`, the API, ATS_Control and this mod on each. The host's test profile was copied aside first (it held the settlement of the user's review), its settlement abandoned to embark anew, and the copy put back after the run. The guest's logs of the review (the freeze, the embark) were read first.
+
+| Check | Seen |
+|---|---|
+| The menu's card | "The Multiplayer card is on the main menu" logged as the menu's loading screen lifted, before the scene load reported done; "The Multiplayer screen is ready" just after |
+| The host embarks (Royal Woodlands, Settler) | The guest's embark screen stayed open; then "written in place (75 changes) before its settlement loads from the world map" and one scene load (1): no main menu, no profile change. Every check passed after (28, no repair) |
+| A guest's shelter with the click held (`test_activity {at: [63,66], click: true, plan: 'Shelter'}`) | One request asked; the next shelter's plan blocked (5 times in its first frames) instead of placing itself; the host built it, the ghost arrived; the game answered all along |
+| The plan's arrow | A Woodcutters' Camp plan held at 58,62 on the guest: the game's entrance icon at (59.5, 61.5), the entrance point at (59.5, 62.5); the host's arrow ends at (59.5, 61.5). Screenshots: the guest's chevron and the host's mark at the same corner |
+| Pointers In Settlements | The guest's pointer not drawn on the host by default (`shown` false), drawn with the setting on |
+| The players panel | Folded by a click's flag: one strip "Multiplayer (2)" under the top bar's right-hand buttons (screenshot) |
+| A dangerous glade opened by the host (the game's `GladesService.RevealGlade`) | 42 glade markers told on the guest (none before), the glade shown open with no danger marker on both games (screenshots) |
+
+Not checked: the glade's tooltip itself while hovered (the harness moves no mouse; the marker that holds it is switched off, which hides it), the folded panel over a list of orders (no orders yet in a new settlement), a real mouse's click repeat (the test aid counts the click for one frame as the game reads it).
+
+## 2026-12-08: the user's bug list (B-01)
+
+Game 1.11.5R, mod 0.1.0, Direct transport, 127.0.0.1:7777. Host instance 2 on `MCP Test Tutorial`, guest instance 3 on `MCP Test 2`, the API, ATS_Control and this mod on each. Three builds: the first run continued the host's saved Royal Woodlands settlement (Picks: anyone), the second abandoned it to look at the world map, the third looked at the Mods tab and nothing else.
+
+| Check | Seen |
+|---|---|
+| The guest's hard lock | No "Stack empty" thrown in the guest's log through the run (one villager's brain restored in part, logged); the pointer's update never failed (`pointerFailures` 0), the camera and building clicks kept working |
+| Ping | "<1 ms" for the guest on both games' panels (it was 0 ms) |
+| The host's address | Gone from the panel's title; the Players menu shows "Others join at 192.168.68.108:7777" and Copy the address |
+| Workers | A guest's assign shown on the guest 0.63 s after the click (the host's `actionFlushes` 1: the parts sent before its answer) |
+| A guest's cornerstone pick (anyone) | The guest's window closed ("closed (chosen)"); "Guest chose Family Gratitude as the cornerstone." on the host |
+| Newcomers | A guest's pick closed the host's own window (the game's); the host's pick closed the guest's ("newcomers: closed (chosen)") |
+| Blueprints | Two picks waiting (`reputation.add 2`): the guest's pick moved its open window to the next one ("446: Herb Garden, Trapper's Camp, Fishing Hut", refreshed 1); the host's last pick closed the guest's window |
+| Orders' unseen mark | Each game keeps its own (`IsAnyOrderUnseen` true on both); the checks pass with `seen` left out |
+| A deposit selected and let go | The guest's Slickshell Broodmother shown on the host at [51,66,1,1]; the panel hidden on the guest → none on the host |
+| A Harvester Camp's plan | Shown on the host with its entrance arrow; the guest's deposit markers lit 4 deposits (its `AvailableDeposits` filled from the opened glades) |
+| Your Name changed in the session | "Guesty McGuestface" in the host's players list 3 s after the typing stopped; named back |
+| A guest's click on a field (world map) | Refused with the notice; no embark screen |
+| The host's field on the guest | The host opened (-2,0,2): the guest's highlight on (-2,0,2), its Embark `CanInteract` false, difficulty, town name and dice not interactable; the host's Embark true |
+| Pointers unfocused | The guest's window without focus drew the host's pointer |
+| The Mods tab | Avatar a dropdown labelled "Avatar" (screenshot), 7 number components taken off the text rows, no "200" in an empty field, Your Name takes 24 characters |
+
+Found on the way: the Avatar dropdown's label read "Resolution" (the copied row's localization text, destroyed late by the API) and an empty Room Name showed the Twitch row's "200": both fixed and seen in the third build. A pointer's avatar drew a white square after a scene change: fixed, compiled and deployed, not looked at.
+
+Not checked: the Stonetooth burrow's idle marker (the event finished before a look), a fuel toggled by a guest with the host's panel open, the moved building's and the ghost's rotation on the other game, the harvest circle's glide by eye, a new order's alert on the guest, the API branch's change (not compiled here).
+
 ## 2026-12-08: DLCs only inside the session whose host bought them (`docs/DLC.md`)
 
 Eremite Games' condition: a DLC is never accessed outside a multiplayer session whose host bought it. Three changes checked: the cover answers only on the session profile, `test_dlc` only takes DLCs away, the avatars offer and show a DLC species only where the DLC check says yes. Host instance 2 on `MCP Test Tutorial` (its settlement, owning both DLCs), guest instance 3 on `MCP Test 2` (both DLCs already marked seen in its progress), the API, ATS_Control and this mod on each; the guest made to own none (`test_dlc {owned: "None"}`) at its menu.

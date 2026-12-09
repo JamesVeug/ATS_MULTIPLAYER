@@ -11,7 +11,7 @@ namespace ATS_Multiplayer;
 /// itself never leaves the game: the guest's request for the host's snapshot carries a proof, the SHA-256 of a salt, the
 /// room's name (the host's name for it) and the password, and the host compares it with its own before anything else (the
 /// build check included, so a player without the password learns nothing of the host's game) and refuses a missing or wrong
-/// one with its reason. The check is the host's, so no guest's screen can skip it. As in the Tales of the Shire mod; what
+/// one with its reason. The check is the host's, so no guest's screen can skip it. What
 /// it does not do: the password is kept in plain text in the settings file, and a proof seen on the wire would open the same
 /// room again (the room's name is in it, so not another).
 /// </summary>

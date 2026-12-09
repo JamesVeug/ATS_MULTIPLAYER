@@ -7,6 +7,7 @@ using Eremite.Model.State;
 using Eremite.Services.World;
 using Eremite.View.Menu.Pick;
 using Eremite.WorldMap;
+using Eremite.WorldMap.Controllers;
 using Eremite.WorldMap.UI;
 using Newtonsoft.Json;
 using UnityEngine;
@@ -59,6 +60,9 @@ internal static class EmbarkMirror
     public static bool Applying { get; private set; }
 
     private static bool IsGuest => Session.Instance != null && Session.Instance.IsGuest && SessionProfile.Active;
+
+    /// <summary>The embark screen is the host's here: its controls are greyed.</summary>
+    public static bool GuestScreen => IsGuest && Session.Instance.InRoom;
 
     public static void Reset()
     {
@@ -191,6 +195,13 @@ internal static class EmbarkMirror
         if (!s_Host.open)
         {
             s_ClosedHere = null;
+            // B-02: the host embarked: its screen closed as its settlement loads. This one stays until this game loads it too
+            // (no glimpse of the world map between)
+            if (shownHere && s_Applied.Length > 0 && Session.Instance.Settlement?.HostPhase is GameState.Phase.Loading or GameState.Phase.Game)
+            {
+                return;
+            }
+
             if (shownHere && s_Applied.Length > 0)
             {
                 Plugin.Log.LogInfo("[EmbarkMirror] The host closed the embark screen: closing it here.");
@@ -236,8 +247,57 @@ internal static class EmbarkMirror
         }
 
         With(() => Pick(screen, s_Host));
+        Lock(screen);
+        Highlight(field);
         s_Applied = key;
         Applied++;
+    }
+
+    /// <summary>
+    /// The screen's own controls greyed on a guest (their clicks are refused anyway): the Embark button (its interactable
+    /// state asked again, answered no by a patch), the difficulty, and the town's name and its dice.
+    /// </summary>
+    private static void Lock(EmbarkScreen screen)
+    {
+        try
+        {
+            screen.pickScreen?.UpdateConfirmButton();
+            if (screen.GetDifficultyPicker() is DifficultyPicker picker && picker.dropdown != null)
+            {
+                picker.dropdown.interactable = false;
+            }
+
+            if (screen.namePanel != null)
+            {
+                if (screen.namePanel.inputField != null)
+                {
+                    screen.namePanel.inputField.interactable = false;
+                }
+
+                if (screen.namePanel.randomButton != null)
+                {
+                    screen.namePanel.randomButton.interactable = false;
+                }
+            }
+        }
+        catch (Exception e)
+        {
+            Plugin.Log.LogWarning($"[EmbarkMirror] Could not grey the embark screen's controls: {e.Message}");
+        }
+    }
+
+    /// <summary>The host's field lit as the game lights the field under the pointer (the host's stays lit: its input is locked).</summary>
+    private static void Highlight(Vector3Int field)
+    {
+        try
+        {
+            WorldFieldsHighlightController highlight = UnityEngine.Object.FindObjectOfType<WorldFieldsHighlightController>();
+            highlight?.UpdateHighlight(field);
+        }
+        catch (Exception e)
+        {
+            Plugin.Log.LogWarning($"[EmbarkMirror] Could not light the host's field: {e.Message}");
+        }
     }
 
     /// <summary>The guest closed the screen itself.</summary>

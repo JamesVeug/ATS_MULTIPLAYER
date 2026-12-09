@@ -1,3 +1,4 @@
+using System;
 using ATS_Multiplayer.Services;
 using ATS_Multiplayer.StateSync;
 using Eremite;
@@ -100,4 +101,92 @@ internal static class GuestObjects_Patches
         __result = Eremite.Model.Good.None;
         return false;
     }
+
+    // ---- a villager's brain with no task (the user, 2026-12-08: the guest's "hard lock") ----
+
+    /// <summary>
+    /// A guest's villager whose tasks could not be restored yet (<see cref="GuestObjects"/>: what a task names has not come
+    /// with its part) has an empty task stack, and the game's views read its top task without a check: the worker slot of a
+    /// building's panel threw as the panel opened from a click, inside the game's per-frame pointer update, which UniRx then
+    /// dropped for the rest of the settlement (no clicks on the map, no drag). Here such a brain shows as idle (nothing).
+    /// </summary>
+    private static bool EmptyBrain(ActorBrain brain) => brain.stack.Count == 0 && Session.Instance != null && Session.Instance.InRoom;
+
+    [HarmonyPatch(typeof(ActorBrain), nameof(ActorBrain.GetCurrentIcon))]
+    [HarmonyPrefix]
+    private static bool NoIcon(ActorBrain __instance, ref UnityEngine.Sprite __result)
+    {
+        if (!EmptyBrain(__instance) || !__instance.IsAlive())
+        {
+            return true;
+        }
+
+        __result = null;
+        return false;
+    }
+
+    [HarmonyPatch(typeof(ActorBrain), nameof(ActorBrain.GetCurrentDescription))]
+    [HarmonyPrefix]
+    private static bool NoDescription(ActorBrain __instance, ref string __result)
+    {
+        if (!EmptyBrain(__instance) || !__instance.IsAlive())
+        {
+            return true;
+        }
+
+        __result = "";
+        return false;
+    }
+
+    [HarmonyPatch(typeof(ActorBrain), nameof(ActorBrain.GetCurrentProgress))]
+    [HarmonyPrefix]
+    private static bool NoProgress(ActorBrain __instance, ref float __result)
+    {
+        if (!EmptyBrain(__instance) || !__instance.IsAlive())
+        {
+            return true;
+        }
+
+        __result = 0f;
+        return false;
+    }
+
+    [HarmonyPatch(typeof(ActorBrain), nameof(ActorBrain.GetCurrentGood))]
+    [HarmonyPrefix]
+    private static bool NoGood(ActorBrain __instance, ref Eremite.Model.Good __result)
+    {
+        if (!EmptyBrain(__instance) || !__instance.IsAlive())
+        {
+            return true;
+        }
+
+        __result = Eremite.Model.Good.None;
+        return false;
+    }
+
+    private static int s_PointerFailures;
+
+    /// <summary>
+    /// In a session, an exception in the game's per-frame pointer update (a panel that throws as a click opens it) is logged
+    /// and the update lives on: UniRx drops an update that throws once, and with it every click on the map and the drag
+    /// for the rest of the settlement, while the HUD's buttons still work.
+    /// </summary>
+    [HarmonyPatch(typeof(GameInputService), nameof(GameInputService.UpdateGamePointer))]
+    [HarmonyFinalizer]
+    private static Exception KeepPointerAlive(Exception __exception)
+    {
+        if (__exception == null || Session.Instance == null || !Session.Instance.InRoom)
+        {
+            return __exception;
+        }
+
+        if (s_PointerFailures++ < 20)
+        {
+            Plugin.Log.LogWarning($"The game's pointer update failed (kept running): {__exception}");
+        }
+
+        return null;
+    }
+
+    public static int PointerFailures => s_PointerFailures;
 }

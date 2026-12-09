@@ -24,6 +24,8 @@ internal class PlayersPanel : MonoBehaviour
     private const float Pad = 16f;
     private const float RowHeight = 26f;
     private const float NoticeSeconds = 12f;
+    private const float FoldWidth = 24f;
+    private const float TopOffset = 78f;
 
     private static readonly Color Ink = new Color(0.93f, 0.89f, 0.80f, 1f);
     private static readonly Color Faint = new Color(0.80f, 0.76f, 0.66f, 1f);
@@ -33,9 +35,14 @@ internal class PlayersPanel : MonoBehaviour
     /// <summary>Shown when in a session (the Players Key switches it).</summary>
     public bool Visible { get; set; } = true;
 
+    /// <summary>B-02: folded to its title (a click on the title), for the whole game: it no longer covers the orders.</summary>
+    public static bool Folded { get; set; }
+
     private Canvas m_Canvas;
     private GameObject m_Root;
     private TMP_Text m_Title;
+    private TMP_Text m_Fold;
+    private RectTransform m_Header;
     private TMP_Text m_Lines;
     private TMP_Text m_Notice;
     private Button m_Start;
@@ -105,15 +112,39 @@ internal class PlayersPanel : MonoBehaviour
         }
 
         m_Root.SetActive(true);
+        Position(phase);
         float y = Pad;
-        m_Title.text = !session.IsHost ? "Multiplayer" : session.UsingSteam ? $"Multiplayer: you host room {session.RoomName}" : $"Multiplayer: you host at {session.RoomName}";
-        // A long address wraps the title onto a second line: the rows go under it (U-05)
-        float titleHeight = Mathf.Max(26f, m_Title.GetPreferredValues(m_Title.text, Width - 2f * Pad, 0f).y + 2f);
-        ((RectTransform)m_Title.transform).sizeDelta = new Vector2(Width - 2f * Pad, titleHeight);
+        // The host's address is in the Players menu and the Multiplayer screen, not on screen while playing
+        m_Title.text = !session.IsHost ? "Multiplayer" : session.UsingSteam ? $"Multiplayer: you host room {session.RoomName}" : "Multiplayer: you host";
+        List<IPlayer> players = session.Players();
+        if (Folded)
+        {
+            m_Title.text += $" ({players.Count})";
+        }
+
+        m_Fold.text = Folded ? m_Glyphs.open : m_Glyphs.close;
+        float titleHeight = Mathf.Max(26f, m_Title.GetPreferredValues(m_Title.text, Width - 2f * Pad - FoldWidth, 0f).y + 2f);
+        ((RectTransform)m_Title.transform).sizeDelta = new Vector2(Width - 2f * Pad - FoldWidth, titleHeight);
+        m_Header.sizeDelta = new Vector2(Width, titleHeight + Pad);
         y += titleHeight + 2f;
 
+        if (Folded)
+        {
+            // Only what waits on the host stays: its settlement held for the guests
+            foreach ((Image dot, TMP_Text name, TMP_Text ping) row in m_Rows)
+            {
+                row.dot.transform.parent.gameObject.SetActive(false);
+            }
+
+            Text(m_Lines, "", y);
+            Text(m_Notice, "", y);
+            Place(m_CloseVotes, false, y);
+            y = Place(m_Start, session.IsHost && session.Settlement.Held, y);
+            ((RectTransform)m_Root.transform).sizeDelta = new Vector2(Width, y + Pad);
+            return;
+        }
+
         // The players
-        List<IPlayer> players = session.Players();
         while (m_Rows.Count < players.Count)
         {
             m_Rows.Add(MakeRow());
@@ -160,11 +191,7 @@ internal class PlayersPanel : MonoBehaviour
         ((RectTransform)m_Root.transform).sizeDelta = new Vector2(Width, y + Pad - 4f);
     }
 
-    private static string Ping(IPlayer player)
-    {
-        long ping = player.Properties?.Ping ?? -1;
-        return ping >= 0 ? $"{ping} ms" : "";
-    }
+    private static string Ping(IPlayer player) => Session.PingText(player) ?? "";
 
     /// <summary>Lays a text out under the last part: the new bottom.</summary>
     private static float Text(TMP_Text text, string value, float y)
@@ -227,6 +254,40 @@ internal class PlayersPanel : MonoBehaviour
         m_KnownRoom = session.RoomName;
     }
 
+    private RectTransform m_Stats;
+    private readonly Vector3[] m_Corners = new Vector3[4];
+
+    /// <summary>
+    /// B-03 (the user, 2026-12-09): in a settlement, at the top left just right of the population, builders and housing bar
+    /// (the game's <c>RacesStatsHUD</c>), its top level with the bar's, clear of the orders on the right. On the
+    /// world map, at the top right under its buttons (B-02).
+    /// </summary>
+    private void Position(GameState.Phase phase)
+    {
+        RectTransform rect = (RectTransform)m_Root.transform;
+        if (phase == GameState.Phase.Game && m_Stats == null)
+        {
+            m_Stats = FindObjectOfType<Eremite.View.HUD.RacesStatsHUD>()?.transform as RectTransform;
+        }
+
+        if (phase == GameState.Phase.Game && m_Stats != null && m_Stats.gameObject.activeInHierarchy)
+        {
+            // The bar's top right corner in the canvas's space, measured from the canvas's top left corner
+            RectTransform canvas = (RectTransform)m_Canvas.transform;
+            m_Stats.GetWorldCorners(m_Corners);
+            Vector2 topRight = canvas.InverseTransformPoint(m_Corners[2]);
+            Rect area = canvas.rect;
+            rect.anchorMin = rect.anchorMax = rect.pivot = new Vector2(0f, 1f);
+            rect.anchoredPosition = new Vector2(topRight.x - area.xMin + BesideGap, Mathf.Min(0f, topRight.y - area.yMax));
+            return;
+        }
+
+        rect.anchorMin = rect.anchorMax = rect.pivot = new Vector2(1f, 1f);
+        rect.anchoredPosition = new Vector2(-14f, -TopOffset);
+    }
+
+    private const float BesideGap = 10f;
+
     // ---- made of the game's parts ----
 
     private bool EnsureBuilt()
@@ -260,6 +321,7 @@ internal class PlayersPanel : MonoBehaviour
     private TMP_FontAsset m_TextFont;
     private TMP_FontAsset m_LabelFont;
     private Sprite m_Button;
+    private (string open, string close) m_Glyphs = ("+", "-");
 
     private void Build(Canvas canvas)
     {
@@ -274,15 +336,31 @@ internal class PlayersPanel : MonoBehaviour
         m_Root.transform.SetSiblingIndex(Math.Min(canvas.transform.childCount - 1, 8));
         RectTransform rect = (RectTransform)m_Root.transform;
         rect.anchorMin = rect.anchorMax = rect.pivot = new Vector2(1f, 1f);
-        rect.anchoredPosition = new Vector2(-14f, -104f);
+        // B-02: high enough to leave the orders under it free once folded
+        rect.anchoredPosition = new Vector2(-14f, -TopOffset);
         rect.sizeDelta = new Vector2(Width, 120f);
         Image frame = m_Root.AddComponent<Image>();
         frame.sprite = Find<Sprite>("Popup_Tooltips BG");
         frame.type = Image.Type.Sliced;
         frame.color = frame.sprite != null ? Color.white : new Color(0.08f, 0.1f, 0.09f, 0.92f);
 
+        // B-02: the title is the fold's button (the whole strip at the top)
+        GameObject header = Child("Header", m_Root.transform);
+        m_Header = (RectTransform)header.transform;
+        m_Header.sizeDelta = new Vector2(Width, 26f + Pad);
+        Image hit = header.AddComponent<Image>();
+        hit.color = new Color(0f, 0f, 0f, 0f);
+        header.AddComponent<Button>().onClick.AddListener(() =>
+        {
+            Folded = !Folded;
+            m_NextRefresh = 0f;
+        });
         m_Title = Label("Title", m_TextFont, 19f, Ink);
-        Place(m_Title, Pad, Pad, Width - 2f * Pad, 26f);
+        Place(m_Title, Pad, Pad, Width - 2f * Pad - FoldWidth, 26f);
+        m_Fold = Label("Fold", m_TextFont, 17f, Faint);
+        m_Fold.alignment = TextAlignmentOptions.TopRight;
+        Place(m_Fold, Width - Pad - FoldWidth, Pad + 1f, FoldWidth, 26f);
+        m_Glyphs = m_TextFont != null && m_TextFont.HasCharacters("▼▲") ? ("▼", "▲") : ("+", "-");
         m_Lines = Label("Lines", m_LabelFont, 16f, Faint);
         m_Notice = Label("Notice", m_TextFont, 16f, Ink);
         m_Start = MakeButton("Start", "Start without waiting", () => Session.Instance.Settlement.StartNow());
@@ -447,6 +525,7 @@ internal class PlayersPanel : MonoBehaviour
     public Dictionary<string, object> Report() => new()
     {
         ["visible"] = Visible,
+        ["folded"] = Folded,
         ["shown"] = m_Root != null && m_Root.activeInHierarchy,
         ["title"] = m_Title?.text,
         ["players"] = m_Rows.Select((r, i) => (r, i)).Where(x => x.r.dot.transform.parent.gameObject.activeSelf)

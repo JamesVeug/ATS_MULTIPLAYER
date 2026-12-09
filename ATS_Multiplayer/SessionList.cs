@@ -7,9 +7,9 @@ namespace ATS_Multiplayer;
 
 /// <summary>
 /// N-05: the open sessions, through the shared room list (<see cref="IRoomBrowser"/>) of the connection in use: on Steam
-/// every listed lobby of this mod (<see cref="Steam.SteamService"/>), on the address the hosts of the local network that
+/// every listed lobby of this mod (the library's <c>SteamService.Browsing.cs</c>), on the address the hosts of the local network that
 /// answer on the port (the Direct transport's broadcast). A host lists its session with the setting List My Session, with
-/// its name, whether it has a password and the mod's version; this mod's rooms are told from the other mod's on the same
+/// its name, whether it has a password and the mod's version; this mod's rooms are told from other games' on the same
 /// transport by their "game" value.
 /// </summary>
 internal static class SessionList

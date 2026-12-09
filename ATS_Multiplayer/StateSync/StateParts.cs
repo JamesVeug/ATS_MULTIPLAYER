@@ -51,6 +51,9 @@ internal abstract class StatePart
         return change;
     }
 
+    /// <summary>The host: what changed since the part was last sent, the whole part read (not a slice: R-14), or null.</summary>
+    public virtual JToken ChangeAll(SettlementState state) => Change(state);
+
     /// <summary>The host: nothing sent yet (a new settlement).</summary>
     public virtual void Reset() => Sent = null;
 
@@ -162,6 +165,9 @@ internal class FieldPart : StatePart
 
         return token;
     }
+
+    /// <summary>Every slice read at once: the part captured whole and compared with what was sent.</summary>
+    public override JToken ChangeAll(SettlementState state) => base.Change(state);
 
     public override JToken Change(SettlementState state)
     {

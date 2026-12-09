@@ -4,6 +4,7 @@ using RealtimeService.Scenes;
 using RealtimeService.Scripts;
 using RealtimeService.Scripts.DirectLayer;
 using RealtimeService.Scripts.HostRelay;
+using RealtimeService.Scripts.SteamworksNetLayer;
 using RealtimeService.Service;
 using UnityEngine;
 
@@ -11,7 +12,7 @@ namespace ATS_Multiplayer;
 
 /// <summary>
 /// N-04: the one transport everything else looks up (<c>GetComponentInChildren&lt;IRealtimeLayer&gt;</c> finds this before the
-/// two below it), passing every call to the connection chosen now: Steam (<see cref="Steam.SteamService"/>) or the host's
+/// two below it), passing every call to the connection chosen now: Steam (the library's <see cref="SteamService"/>) or the host's
 /// address (<see cref="DirectService"/>). Both layers live side by side; the choice changes only out of a session
 /// (<see cref="Session.SelectTransport"/>), so a player picks it in the Multiplayer screen without starting the game again.
 /// <list type="bullet">
@@ -26,7 +27,7 @@ internal class TransportSwitch : MonoBehaviour, IRealtimeLayer, IFriendInvites
 {
     public static TransportSwitch Instance { get; private set; }
 
-    public Steam.SteamService SteamLayer { get; private set; }
+    public SteamService SteamLayer { get; private set; }
     public DirectService DirectLayer { get; private set; }
 
     /// <summary>The connection in use now.</summary>
@@ -36,7 +37,17 @@ internal class TransportSwitch : MonoBehaviour, IRealtimeLayer, IFriendInvites
     public static bool UsingSteam => Instance != null && Instance.Active == Instance.SteamLayer;
 
     /// <summary>Steam runs in this game (a copy started on Steam).</summary>
-    public static bool SteamRunning => Steam.SteamService.SteamRunning;
+    public static bool SteamRunning => SteamService.SteamRunning;
+
+    /// <summary>
+    /// The game's <c>SteamManager</c> was made (only a copy started on Steam makes it: the game's platform service) and its Steam
+    /// start succeeded. Never <c>SteamManager.Initialized</c>: its getter makes a manager when there is none, which on a copy
+    /// from another store fails to find Steam and quits the game.
+    /// </summary>
+    private static bool GameStartedSteam() => SteamManager.s_instance != null && SteamManager.s_instance.m_bInitialized;
+
+    /// <summary>The start of this mod's keys in a Steam lobby's data (ats_mp_room, ats_mp_listed...).</summary>
+    private const string LobbyKeyPrefix = "ats_mp_";
 
     private bool m_Switching;
 
@@ -47,9 +58,12 @@ internal class TransportSwitch : MonoBehaviour, IRealtimeLayer, IFriendInvites
         root.transform.SetParent(parent, false);
         TransportSwitch transport = root.AddComponent<TransportSwitch>();
 
+        // The library's Steam layer asks this game whether Steam runs, and writes this mod's lobby keys
+        SteamService.SteamStarted = GameStartedSteam;
         GameObject steam = new GameObject("SteamService");
         steam.transform.SetParent(root.transform, false);
-        transport.SteamLayer = steam.AddComponent<Steam.SteamService>();
+        transport.SteamLayer = steam.AddComponent<SteamService>();
+        transport.SteamLayer.LobbyKeyPrefix = LobbyKeyPrefix;
 
         GameObject direct = new GameObject("DirectService");
         direct.transform.SetParent(root.transform, false);

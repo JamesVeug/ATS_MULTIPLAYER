@@ -372,8 +372,9 @@ internal class WorldSyncService : ANetworkService
             return;
         }
 
-        // W-02: on the world map with the host there too, the host's change written in place, with no reload
-        if (!Loading && m_Pending == null && WorldInPlace.TryApply(files, hostPhase, settlement))
+        // W-02: on the world map with the host there too, the host's change written in place, with no reload (the host in a
+        // settlement: its files load below, from the world map when this game is on it, B-02)
+        if (!Loading && m_Pending == null && settlement.Length == 0 && WorldInPlace.TryApply(files, hostPhase, settlement))
         {
             SessionProfile.WriteFiles(files); // a later reload (a refused action, a rejoin) reads the newest
             HostPhase = hostPhase;
@@ -428,36 +429,50 @@ internal class WorldSyncService : ANetworkService
                     return;
                 }
 
-                // The game changes profile from the main menu only: out of a settlement or off the world map first (their
-                // views read the profile's services every frame, which the change destroys)
-                if (GameState.Current is GameState.Phase.Game or GameState.Phase.WorldMap)
-                {
-                    Log(GameState.Current == GameState.Phase.Game ? "Leaving this settlement for the main menu: the host is elsewhere." : "Going to the main menu to read the host's new files.");
-                    await GameState.Main.LoadMenu();
-                    if (!await SessionProfile.WaitFor(() => GameState.Current == GameState.Phase.Menu, 120f))
-                    {
-                        LoadError = $"the main menu did not load ({GameState.Current})";
-                        break;
-                    }
-                }
-
-                if (files != null)
+                // B-02: the host embarked from the world map this game shows: its files written into this game's state in
+                // place, and its settlement loaded from here as the game's embark loads one
+                bool direct = files != null && settlement.Length > 0 && GameState.Current == GameState.Phase.WorldMap
+                              && WorldInPlace.TryWriteForSettlement(files);
+                if (direct)
                 {
                     SessionProfile.WriteFiles(files);
                     HostPhase = m_PendingHostPhase;
                     HostSettlement = settlement;
-                    Log($"Wrote the host's files to {SessionProfile.Folder}: {Describe(files)}.");
+                    Log($"Wrote the host's files to {SessionProfile.Folder}: {Describe(files)}; its settlement loads from the world map.");
                 }
-
-                if (!await SessionProfile.Enter())
+                else
                 {
-                    LoadError = "the game could not change to the session's profile";
-                    break;
-                }
+                    // The game changes profile from the main menu only: out of a settlement or off the world map first (their
+                    // views read the profile's services every frame, which the change destroys)
+                    if (GameState.Current is GameState.Phase.Game or GameState.Phase.WorldMap)
+                    {
+                        Log(GameState.Current == GameState.Phase.Game ? "Leaving this settlement for the main menu: the host is elsewhere." : "Going to the main menu to read the host's new files.");
+                        await GameState.Main.LoadMenu();
+                        if (!await SessionProfile.WaitFor(() => GameState.Current == GameState.Phase.Menu, 120f))
+                        {
+                            LoadError = $"the main menu did not load ({GameState.Current})";
+                            break;
+                        }
+                    }
 
-                if (generation != m_RoomGeneration)
-                {
-                    return; // left meanwhile: Session takes this game back to its own profile
+                    if (files != null)
+                    {
+                        SessionProfile.WriteFiles(files);
+                        HostPhase = m_PendingHostPhase;
+                        HostSettlement = settlement;
+                        Log($"Wrote the host's files to {SessionProfile.Folder}: {Describe(files)}.");
+                    }
+
+                    if (!await SessionProfile.Enter())
+                    {
+                        LoadError = "the game could not change to the session's profile";
+                        break;
+                    }
+
+                    if (generation != m_RoomGeneration)
+                    {
+                        return; // left meanwhile: Session takes this game back to its own profile
+                    }
                 }
 
                 if (settlement.Length > 0)

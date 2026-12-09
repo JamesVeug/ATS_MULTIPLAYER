@@ -18,6 +18,7 @@ internal static class Configs
     private static ConfigEntry<string> s_Avatar;
     private static ConfigEntry<bool> s_ListSession;
     private static ConfigEntry<bool> s_ActionNotices;
+    private static ConfigEntry<bool> s_SettlementPointers;
     private static ConfigEntry<bool> s_TraceLogging;
     private static ConfigEntry<bool> s_GuestsControlSpeed;
     private static ConfigEntry<string> s_Picks;
@@ -86,8 +87,15 @@ internal static class Configs
         set => s_ListSession.Value = value;
     }
 
-    /// <summary>P-04: show what the other players do (the host's notices of their actions).</summary>
+    /// <summary>P-05: show what the players choose (the host's notices of picks and votes).</summary>
     public static bool ActionNotices => s_ActionNotices.Value;
+
+    /// <summary>B-02: the other players' pointers drawn in a settlement too (on the world map they always are).</summary>
+    public static bool SettlementPointers
+    {
+        get => s_SettlementPointers.Value;
+        set => s_SettlementPointers.Value = value;
+    }
 
     /// <summary>V-01, the host's: who chooses the cornerstones, blueprints, newcomers and orders in a session.</summary>
     /// <summary>The Picks setting by its choice's words, or by vote, host or anyone.</summary>
@@ -168,7 +176,9 @@ internal static class Configs
             new AcceptableValueList<string>(PicksVote, PicksHost, PicksAnyone)));
         s_WindowKey = config.Bind("Multiplayer", "Players Key", Key.F8, "Opens the Players menu in a session: every player, where they are, and (when you host) Kick.");
         s_ChatKey = config.Bind("Multiplayer", "Chat Key", Key.Enter, "Opens the chat in a session: type a line for the other players, Enter sends it, Esc closes.");
-        s_ActionNotices = config.Bind("Multiplayer", "Action Notices", true, "In a session: say in the chat and the news what the other players do in the settlement (\"Guest placed a building: Woodcutters' Camp\").");
+        // The user, 2026-12-08: what the players choose only (it was every action: "Action Notices")
+        s_SettlementPointers = config.Bind("Multiplayer", "Pointers In Settlements", false, "In a settlement: show the other players' pointers with their names. Their plans, harvest circles and selections show either way, and on the world map their pointers always do.");
+        s_ActionNotices = config.Bind("Multiplayer", "Pick Notices", true, "In a session: say in the chat and the news what the players choose: cornerstones, blueprints, newcomers and orders (a vote's opening and result are always said).");
         s_TraceLogging = config.Bind("Debug", "Trace Logging", false, "For a bug report: log every message between the games.");
 
         // Who a player is to the host, whatever name they use: kept in a file of its own, out of the Mods tab (nothing to set)
